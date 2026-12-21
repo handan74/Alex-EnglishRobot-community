@@ -1,0 +1,13 @@
+node_modules/
+.wrangler/
+.alex-local/
+.alex-deploy-*.json
+.dev.vars*
+.env*
+.english-worker-*
+secrets*.json
+*.log
+*.alexbackup
+Alex-chat.*
+backups/
+dist/

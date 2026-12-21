@@ -1,0 +1,56 @@
+{
+  "name": "alex-local-template",
+  "main": "worker.js",
+  "build": {
+    "command": "node build-silk.mjs"
+  },
+  "alias": {
+    "silk-wasm": "./.wrangler/silk/decoder.js"
+  },
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "ALEX_EDITION": "community",
+    "ALEX_CHAT_MODE": "natural",
+    "ALEX_NAME": "Alex",
+    "ALEX_STYLE": "warm, curious and relaxed",
+    "ALEX_LEVEL": "adapt to your friend's English",
+    "PROFILE_ORIGIN": "",
+    "ALEX_MEMORY": "separate",
+    "ALEX_COMPANION": "off",
+    "ALEX_COMPANION_AI": "off",
+    "ALEX_SPEAKING": "off",
+    "PDF_MODEL": "",
+    "AUDIO_MODEL": "",
+    "VISION_MODEL": "",
+    "IMAGE_MODEL": "disabled",
+    "TTS_MODEL": "disabled",
+    "TTS_VOICE": "",
+    "TIME": "21:00"
+  },
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CHAT",
+        "class_name": "EnglishChat"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "EnglishChat"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "name": "alex-private-chat",
+  "version": "0.6.3-rc.19",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#mp3-codec": {
+      "workerd": "./mp3-worker.js",
+      "node": "./mp3-node.js",
+      "default": "./mp3-worker.js"
+    }
+  },
+  "scripts": {
+    "preview": "node preview.js --open",
+    "server": "node preview.js --server --port 47821",
+    "resume": "node preview.js --server --port 47821 --resume",
+    "wechat": "node preview.js --open wechat",
+    "start": "node preview.js --open",
+    "qq": "node preview.js --open qq",
+    "start:qq": "node preview.js --open",
+    "setup": "node setup.js install",
+    "setup:qq": "node setup-qq.js",
+    "setup:model": "node setup.js model",
+    "setup:replace": "node setup.js replace",
+    "test:api": "node setup.js test",
+    "upgrade": "node setup.js upgrade",
+    "deploy": "node setup.js upgrade",
+    "build:art": "node assets/build.mjs",
+    "check": "wrangler deploy --dry-run",
+    "test": "node --test test.js media.test.js qq.test.js profile.test.js voice.test.js community.test.js install.test.js preview.test.js selfhost.test.js console.test.js chatgpt.test.js update.test.js",
+    "test:archive": "npm run check -- --outdir .wrangler/archive-bundle && node archive-smoke.mjs",
+    "test:voice-worker": "npm run check -- --outdir .wrangler/voice-bundle && node voice-smoke.mjs"
+  },
+  "dependencies": {
+    "minimp3-wasm": "0.1.0",
+    "qrcode": "1.5.4",
+    "silk-wasm": "3.7.1",
+    "jose": "6.3.1"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261208.1",
+    "sharp": "0.35.5",
+    "wrangler": "4.173.1"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  }
+}

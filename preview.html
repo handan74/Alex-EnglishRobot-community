@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alex Community · 机器人接入与试聊</title>
+@@theme@@
+@@copy@@
+<style nonce="@@nonce@@">
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif}
+header,main,.channels{width:min(1240px,92%);margin:auto}
+header,footer,.row,.badge,.heading,.actions,.me{display:flex;align-items:center;gap:12px}
+header,footer,.heading{justify-content:space-between}
+header{padding:20px 0}.appearance{margin:0;width:300px}
+.logo{font-size:25px;font-weight:750;letter-spacing:-.7px}.logo small{font-size:15px;font-weight:500;letter-spacing:.2px;color:var(--muted)}
+.logo svg{width:38px;height:38px;color:var(--accent)}
+main{display:grid;grid-template-columns:1fr 1fr;min-height:560px;box-shadow:0 15px 48px var(--shade);border-radius:24px;overflow:hidden;background:var(--surface);margin-bottom:32px}
+section{min-width:0;padding:clamp(24px,2.5vw,38px)}
+[hidden]{display:none!important}
+h1,h2,p{margin:0}h1,h2{font-size:clamp(24px,2vw,30px);line-height:1.4;letter-spacing:-.5px}p,small,.help,footer{color:var(--muted);font-size:14px}
+p{margin:7px 0 20px}small{display:block}strong{font-weight:650}
+input,button,select{font:inherit;color:inherit;max-width:100%;border-radius:12px}
+input,select{width:100%;min-width:0;border:1px solid var(--border);background:var(--field);padding:12px 15px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;background:var(--soft);color:var(--soft-ink);border:0;padding:10px 15px;font-size:14px;font-weight:600}
+button:hover{background:var(--hover)}button:disabled{opacity:.6;cursor:default}
+.primary{color:var(--on-accent);background:var(--accent);padding:14px 18px;font-size:16px}
+.primary:hover{background:var(--accent-hover)}
+#go{width:100%;margin-top:16px}.quiet{background:transparent;color:var(--link);padding:5px}
+.field{display:block;font-weight:600;margin:17px 0 7px;font-size:15px}
+.heading .field{margin:0}#modelRow{margin:14px 0 5px}#models{white-space:nowrap;flex-shrink:0}
+#consent{display:flex;align-items:flex-start;gap:9px;color:var(--muted);font-size:14px;margin-top:20px}
+#consent input{width:17px;height:17px;flex:none;margin:3px 0 0}
+#target{overflow-wrap:anywhere;font-weight:600;color:var(--ink)}
+#partner{background:var(--soft);display:flex;flex-direction:column;justify-content:center}
+.me img,.chatAvatar{width:82px;height:82px;border-radius:50%;flex:none}
+.me{gap:19px;margin-bottom:5px}
+.me p{margin:3px 0 0}
+#looks{display:grid;gap:7px}
+.tone{display:flex;gap:12px;cursor:pointer;border-radius:13px;padding:11px 15px;align-items:center}
+.tone:has(input:checked){background:var(--surface);box-shadow:0 3px 9px var(--shade)}
+.tone:hover{background:var(--field)}
+.tone input{width:18px;height:18px;flex:none;margin:0}
+.tone strong{font-size:15px}
+#levels{display:flex;background:var(--surface);padding:4px;border-radius:12px;gap:3px}
+#levels button{flex:1;white-space:nowrap;background:transparent;color:var(--muted);padding:9px 2px}
+#levels button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+#partner input[type=text]{background:var(--surface)}
+.actions{margin-top:21px;flex-wrap:wrap}
+#save{background:var(--surface);color:var(--link)}
+#save:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+.message{color:var(--danger);font-size:14px;overflow-wrap:anywhere;margin-top:9px}
+.message:empty{margin:0}#chatError{margin:0;min-height:23px}#chat .row>div{min-width:0}#chat .heading>.row{min-width:0}.success{color:var(--link)}
+.channels{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:22px;padding:26px clamp(24px,2.5vw,38px);background:#104b40;color:#f6fffa;border-radius:24px}
+.channels p{color:#c8e5da;margin:5px 0 0}
+.channels nav{display:flex;gap:14px;flex:none}
+.channels button{background:#f6fffa;color:#123f37;font-size:18px;font-weight:700;gap:12px;padding:17px clamp(20px,2vw,30px);border-radius:15px}
+.channels button:hover{background:#d1f6e5}.channels button:focus-visible{outline-color:#ffe4ae}
+.channels img{width:30px;height:30px;flex:none;object-fit:contain}
+#wechat img{border-radius:22%}
+#setup h2,#chat h2,#partner h2{font-size:23px}
+.trial{display:flex;align-items:center;gap:12px}.trial span{font-size:13px;color:var(--link);background:var(--soft);padding:2px 10px;border-radius:8px}
+#chat .trial+p{margin:-8px 0 0}#chat .heading{padding-top:5px}
+#go{background:var(--soft);color:var(--link);border:1px solid var(--border)}#go:hover{background:var(--hover)}
+#partner .me img{width:68px;height:68px}
+#routeTitle:focus{outline:none}
+dialog#details{width:min(92%,510px);max-height:88dvh;overflow:auto;padding:clamp(19px,4vw,30px)}
+dialog h2{font-size:22px}dialog li{margin:10px 0}dialog ol{padding-left:22px;font-size:15px}
+#routes{display:grid;gap:10px;margin-bottom:18px}
+#routes button{text-align:left;justify-content:space-between;padding:15px 17px;gap:12px}
+#routes strong{display:block;font-size:16px}#routes small{font-weight:400;margin-top:2px}
+#routes svg{flex:none;width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round}
+#routes span{flex:1}
+#details .actions{justify-content:space-between;margin-top:18px;border-top:1px solid var(--rule);padding-top:16px}
+#details .actions .primary{padding:9px 22px;margin-left:auto}
+#details p{margin-bottom:15px}#details small{overflow-wrap:anywhere}
+code{display:inline-block;background:var(--field);font-size:14px;padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}
+#chat{display:flex;flex-direction:column;gap:14px;min-height:0}
+.chatAvatar{width:50px;height:50px}
+#who{overflow-wrap:anywhere;font-size:20px}
+#connected{overflow-wrap:anywhere}#disconnect{white-space:nowrap}
+#feed{flex:1 1 305px;height:305px;overflow:auto;padding:12px 2px;scrollbar-color:var(--scroll) transparent;border-block:1px solid var(--rule)}
+.line{padding:12px 16px;max-width:90%;width:fit-content;border-radius:18px 18px 18px 5px;background:var(--bubble);margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;animation:arrive .16s ease-out}
+.line.mine{background:var(--mine);margin-left:auto;border-radius:18px 18px 5px 18px}
+.line img{display:block;max-width:100%;max-height:200px;border-radius:10px}
+#submit{flex:none;white-space:nowrap;padding:12px 20px}
+#chips{display:flex;flex-wrap:wrap;gap:7px}
+#chips button{padding:6px 12px}
+@keyframes arrive{from{transform:translateY(4px);opacity:.4}}
+@media(prefers-reduced-motion:reduce){.line{animation:none}}
+@media(max-width:850px){
+header,main,.channels{width:min(94%,630px)}main{grid-template-columns:1fr}
+.channels{display:block;padding:21px 20px;margin-bottom:15px}.channels nav{margin-top:16px;gap:10px}
+.channels button{flex:1;font-size:16px;gap:7px;padding:12px 4px}.channels img{width:24px;height:24px}
+header{padding:15px 3px;gap:8px}.logo{font-size:21px;gap:6px}.logo small{display:none}
+.appearance{width:min(210px,65%)}.appearance svg{display:none}.appearance span{font-size:13px}
+section{padding:24px 20px}footer{padding:13px 4px;gap:5px}#chat{min-height:550px}
+#partner .me img{width:66px;height:66px}.row{gap:7px}#models{padding-inline:10px}
+}
+
+#manager,#blocked{width:min(1240px,92%);margin:0 auto 22px;padding:20px clamp(20px,2.5vw,38px);background:var(--surface);border-radius:20px;box-shadow:0 5px 22px var(--shade)}
+#manager .heading{flex-wrap:wrap;gap:12px}#manager .row{flex-wrap:wrap}
+#manager h2{font-size:19px}#manager small{overflow-wrap:anywhere}
+#manager button{min-height:42px}#manager .primary{font-size:14px;padding:10px 16px}
+#details{overflow-wrap:anywhere}#details p{margin:9px 0 15px}
+#details .primary.wide{width:100%;margin-top:18px}#details .actionLink{padding:5px 2px}
+#details .check{display:flex;gap:10px;align-items:flex-start;margin-top:15px;font-size:14px;cursor:pointer}
+.check input{width:18px;height:18px;flex:none;margin:2px 0 0}
+#details summary{font-weight:600;cursor:pointer;margin:18px 0 8px;color:var(--link)}
+#details .hint{background:var(--soft);padding:12px 15px;border-radius:12px;margin-top:15px;font-size:14px}
+#details:has(#host:not([hidden])){width:min(94%,590px);max-height:94dvh}
+#host h3{font-size:18px;margin:0}
+#host section{padding:0}
+#host small{margin-top:9px}
+#host .steps{display:flex;gap:8px;margin:17px 0 23px}
+#host .steps span{flex:1;border-top:4px solid var(--rule);padding-top:6px;font-size:14px;color:var(--muted)}
+#host .steps .done,#host .steps [aria-current]{border-color:var(--accent)}
+#host .steps [aria-current]{color:var(--link);font-weight:700}
+#sshFields{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:0 12px}
+#sshFields label:first-child{grid-column:1/-1}
+#sshFields label{margin:13px 0 0}
+#sshFields input{display:block;font-weight:400;font-size:16px;margin-top:5px}
+#host #sshWatch{padding:16px;margin-top:16px}
+#sshWatch progress{width:100%;height:6px;accent-color:var(--accent);margin-top:10px}
+#host #sshExisting{margin-top:9px}
+#host #linkDigits code{font:700 26px/1.5 Consolas,monospace;letter-spacing:5px}
+#host #linkStatus{color:var(--link);font-weight:600}
+#host #linkDigits .command-copy{padding:12px 14px 12px 20px}
+#details:has(#host:not([hidden])) .actions{gap:10px}
+#details:has(#host:not([hidden])) #close{margin-left:0;background:transparent;color:var(--muted);padding-inline:6px}
+#details #hostNext{margin-left:auto;min-height:44px;padding:10px 16px;font-size:15px}
+:is(#details,#manager) .chatCheck{border-radius:16px;background:var(--soft);padding:16px;margin:15px 0 10px}
+.chatCheck strong{display:flex;align-items:center;gap:9px;font-size:15px}
+.chatCheck img{width:26px;height:26px;border-radius:7px}
+:is(#details,#manager) .chatCheck .command-copy{background:transparent;padding:0;margin:12px 0 0}
+:is(#details,#manager) .chatCheck .command-copy code{background:var(--surface);border-radius:14px 14px 14px 3px;padding:9px 14px;font:600 16px/1.5 "Segoe UI",sans-serif}
+#details .chatCheck small{margin-top:12px}
+#host details{margin-top:14px}
+#host summary{margin-top:0;font-size:14px}
+#details .command-copy,#manager .command-copy{flex-wrap:nowrap;gap:8px;margin:10px 0 0}
+#details .command-copy code,#manager .command-copy code{background:none;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 Consolas,monospace}
+#host .command-copy{padding-block:10px}
+#details .copy-action,#manager .copy-action{flex:none;min-width:78px;min-height:36px}
+#manager .command-copy{max-width:350px}
+@media(max-width:450px){
+  #host h3{font-size:17px}
+  #host .steps span{font-size:13px}
+  #details #hostNext{padding-inline:11px;font-size:14px}
+  #details .copy-action{min-width:66px;padding:5px 7px}
+  #details .command-copy code{font-size:13px}
+}
+#qrImage{display:block;max-width:100%;margin:15px auto;border-radius:14px}
+#cloud .hint{display:grid;gap:5px;padding:16px 18px}
+#toolTitle{font-size:16px}#toolBar{width:100%;height:6px;accent-color:var(--accent);margin-top:8px}
+#toolTitle[data-state=failed]{color:var(--danger)}#toolTitle[data-state=ready]{color:var(--link)}
+#cloudActions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+#cloudActions button{flex:1 1 165px;min-height:48px;font-size:15px;padding:11px}
+#details #cloudNote{margin:10px 0 0}
+#details .quiet{min-height:40px}#details .heading{flex-wrap:wrap}
+#details button:disabled{cursor:wait}#details .message{margin-top:12px}
+#details #close{margin-left:auto}#details .wide{width:100%;margin-top:12px}#details button,#manager button{touch-action:manipulation}
+@media(max-width:850px){#manager,#blocked{width:min(94%,630px)}#manager button{flex-grow:1}}
+#routes [data-view=cloud]{box-shadow:inset 0 0 0 1px var(--soft-border)}
+#routes em{display:inline-block;vertical-align:2px;margin-left:9px;border-radius:6px;font-size:12px;padding:1px 8px;font-style:normal;background:var(--accent);color:var(--on-accent);white-space:nowrap}
+#details:has(#configure:not([hidden])){width:min(94%,574px);max-height:94dvh}
+#account{text-overflow:ellipsis}
+#provider .heading,#modelRow{margin:12px 0 4px}
+#provider .heading .field,#modelRow .field{margin:0}
+#provider .heading button,#modelRow button{padding-inline:0;min-height:36px}
+.modelTools{min-width:0}
+.modelLine{position:relative}
+.modelLine:has(.expand:not([hidden])) input{padding-right:48px}
+.modelLine button.expand{background:transparent;position:absolute;inset:3px 3px 3px auto;width:43px;padding:0;color:var(--link)}
+.modelLine button.expand:hover{background:var(--hover)}
+.modelTools svg{stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none;width:19px;height:19px;flex:none}
+.modelLine input[aria-expanded=true]+button svg{transform:rotate(180deg)}
+.combo{scroll-margin:12px}
+.results{margin-top:7px;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--field)}
+.count{font-size:13px;padding:8px 14px;background:var(--soft);color:var(--soft-ink)}
+.choices{max-height:min(212px,30dvh);overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--scroll) transparent;scrollbar-width:thin}
+.choices [role=option]{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;cursor:pointer;overflow-wrap:anywhere;font-size:15px;padding:9px 14px}
+.choices [role=option]:hover,.choices .active{background:var(--hover)}
+.choices .active{box-shadow:inset 3px 0 var(--accent)}
+.choices [aria-selected=true]{font-weight:600;color:var(--link)}
+.choices [aria-selected=true]:after{content:"✓"}
+.toolRow,.presets{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.toolRow{justify-content:space-between}
+.toolRow button{min-height:42px}
+.toolRow .manage{padding-inline:8px;margin-left:-8px}
+.toolsPanel{padding:12px 0 0;font-size:14px;scroll-margin:14px}
+.toolsPanel small{margin-top:5px}
+.presets{margin-bottom:12px}
+.presets button{padding:9px 12px}
+.modelTools .probeResult:not(:empty){background:var(--danger-bg);padding:9px 12px;border-radius:10px}
+.modelTools .probeResult.success{background:var(--soft)}
+@media(max-width:480px){
+#routes button{padding:12px;gap:8px}
+#routes strong{font-size:15px}
+#routes em{margin-left:5px;padding-inline:5px}
+#details .heading{gap:5px}
+.toolRow button{font-size:14px;gap:5px}
+.toolRow .probe{padding-inline:10px}
+}
+a{color:var(--link);text-underline-offset:3px}
+.method{display:grid;grid-template-columns:1fr 1fr;padding:4px;gap:4px;margin:16px 0 12px;background:var(--soft);border-radius:14px}
+.method button{min-height:42px;background:transparent;color:var(--muted);font-size:15px;padding:8px 4px}
+.method button[aria-pressed=true]{background:var(--surface);color:var(--link);box-shadow:0 1px 5px var(--shade)}
+.planBody{overflow-wrap:anywhere}
+.planLimits{background:var(--soft);color:var(--ink);padding:14px 16px;border-radius:12px;font-size:14px;margin:12px 0}
+.planLimits .heading{flex-wrap:wrap;gap:4px 12px;margin-bottom:4px}
+.planLimits strong{font-size:15px;color:var(--soft-ink)}
+.planLimits a{font-size:13px}
+.planLimits ul{margin:8px 0 10px;padding-left:1.3em}
+.planLimits li+li{margin-top:5px}
+.planLimits li::marker{color:var(--link)}
+.planLimits b{margin-right:.7em;font-weight:650}
+.planLimits small{border-top:1px solid var(--soft-border);padding-top:9px;font-size:13px;color:var(--soft-ink)}
+.planBody label{display:block;font-weight:600;font-size:15px;margin:12px 0 6px}
+.planBody select{display:block;margin-top:6px;font-weight:400;text-overflow:ellipsis}
+.planBody .beginLogin,.planBody .cancelPlan{width:100%;margin:16px 0 12px;font-size:16px;min-height:48px}
+.beginLogin{color:var(--surface);background:var(--ink)}.beginLogin:hover{opacity:.88;background:var(--ink)}
+.planActions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0;font-size:14px}
+.planActions button{min-height:40px}
+.planStorage{font-size:13px}
+#planWelcome{background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:20px;width:min(90%,440px);padding:25px}
+#planWelcome h2{font-size:20px}
+#planWelcome::backdrop{background:var(--veil)}
+#planRuntime{margin-top:10px}
+#openGuide{margin-left:auto;white-space:nowrap;flex:none;app-region:no-drag;background:transparent;color:var(--link);padding:8px 12px}
+#openGuide:hover{background:var(--hover)}
+#openGuide svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round}
+#guide{width:min(94%,620px);max-height:88dvh;padding:0;overflow:hidden}
+#guide[open]{display:flex;flex-direction:column}
+#guide .heading{padding:20px 24px 12px}
+#guideClose{padding:7px 13px}
+#guideBody{overflow:auto;overscroll-behavior:contain;padding:0 24px 12px;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent}
+#guideIntro{margin:14px 0;color:var(--ink);font-size:15px}
+.guideLine{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:18px;border-top:1px solid var(--rule);padding:13px 0}
+.guideLine strong{font-size:15px}
+.guideLine small{margin-top:3px}
+.guideLine .command-copy{margin:0;flex-wrap:nowrap;gap:10px;padding:5px 6px 5px 12px}
+.guideLine code{background:none;font-size:14px}
+#guideFoot{padding:12px 15px;margin:5px 0 8px;background:var(--field);border-radius:12px}
+#details .guideNext{margin-top:14px;border-top:1px solid var(--rule);padding-top:12px}
+#details .guideNext .command-copy{margin:7px 0}
+#details .guideNext code{background:none}
+#details .guideNext button.quiet{margin-top:5px}
+@media(max-width:620px){
+  #guide .heading{padding:14px 15px 8px}
+  #guideBody{padding:0 15px 8px}
+  .guideLine{grid-template-columns:1fr;gap:7px;padding-block:10px}
+  #openGuide{font-size:13px;padding-inline:5px;gap:4px}
+  #openGuide svg{display:none}
+}
+@media(max-width:430px){
+  header .logo{font-size:0;gap:0}header .logo svg{width:30px}
+  header .appearance{width:min(60%,206px)}
+}
+#openUpdate {app-region:no-drag;white-space:nowrap;flex:none;padding:8px 12px;background:transparent;color:var(--link)}
+#openUpdate:hover {background:var(--hover)}
+#openUpdate svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#updates {width:min(92%,480px);padding:clamp(18px,3vw,28px);max-height:88dvh;overflow:auto;scrollbar-width:thin}
+#updateDetail {margin:18px 0 12px;padding:16px 18px;background:var(--field);border-radius:14px;overflow-wrap:anywhere}
+#updateStatus {font-size:16px;color:var(--link)}
+#updateNotes {white-space:pre-wrap;line-height:1.65;font-size:14px;max-height:24dvh;margin-top:10px;overflow:auto;scrollbar-width:thin}
+#updateProgress {display:block;accent-color:var(--accent);margin-top:10px;width:100%;height:10px}
+#updateActions {margin-top:20px;display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+#updates small {line-height:1.6;display:block;margin-top:4px}
+#updates [hidden] {display:none}
+@media(max-width:950px) {
+  #openGuide,#openUpdate {padding-inline:5px}
+  .desktopFrame .appearance {width:129px;grid-template-columns:repeat(3,1fr)}
+  .desktopFrame .appearance span {font-size:0;gap:0}
+  .desktopFrame .appearance svg {display:block}
+}
+@media(max-width:740px){
+  #openUpdate span {display:none}
+  header .logo small {display:none}
+}
+@media(max-width:630px) {
+  header .logo {font-size:0;gap:0}
+  header {gap:6px}
+  #openGuide svg {display:none}
+}
+@media(max-width:430px) {
+  .desktopFrame.compactFrame #openGuide {font-size:0;gap:0}
+  .desktopFrame.compactFrame #openGuide svg {display:block}
+}
+
+#updateTabs{display:flex;gap:4px;border-radius:13px;padding:4px;margin:14px 0;background:var(--field)}#updateTabs button{flex:1;background:transparent;color:var(--muted);padding:8px 3px}#updateTabs button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}@media(max-width:580px){header .appearance{width:105px;grid-template-columns:repeat(3,1fr)}header .appearance span{font-size:0;gap:0}header .appearance svg{display:block}}
+#checks{width:min(94%,620px);max-height:88dvh;overflow:hidden;padding:0}
+#checks[open]{display:flex;flex-direction:column}
+#checks>.heading{padding:16px 22px;flex:none}
+#checkBody{padding:0 22px 14px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-wrap:anywhere}
+#checkActions{border-top:1px solid var(--border)}
+#checkIntro{margin-bottom:12px}
+#checkHint{margin-top:6px}
+.checkRow{padding:13px 0;border-top:1px solid var(--border);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.checkRow strong{font-size:15px}
+@media(min-width:650px){
+  #checkRows .checkRow{padding:11px 0}
+  #checkRows .checkRow>div:only-child{display:grid;grid-template-columns:128px minmax(0,1fr);align-items:center;column-gap:14px}
+  #checkRows .checkRow>div:only-child span{grid-row:2;grid-column:1;justify-self:start;margin:2px 0}
+  #checkRows .checkRow>div:only-child small{margin:0;grid-column:2}
+}
+.checkRow span{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:7px;background:var(--field);font-size:12px;font-weight:600;color:var(--muted)}
+.checkRow span[data-mode="passed"]{background:var(--soft);color:var(--link)}
+.checkRow span:is([data-mode="failed"],[data-mode="missing"]){color:var(--danger);background:var(--danger-bg)}
+.checkRow small{margin-top:3px;font-size:13px}
+.checkRow button{padding:8px 12px}
+#checkSummary{flex:none;padding:8px 20px;background:var(--field);font-size:13px}
+#checkSummary:empty{display:none}
+#checkActions{gap:6px;flex-wrap:wrap}
+#checkActions button{padding:9px 12px;font-size:14px}
+#checkActions #checkSettings{margin-right:auto}
+@media(max-width:460px){#checkActions button{font-size:13px;padding:8px 7px}}
+#checks .command-copy{margin:6px 0;flex-wrap:nowrap}
+#checks code{min-width:0;overflow-wrap:anywhere;font-size:14px}
+#checks .copy-action{flex:none}
+#checkBody h3{margin:14px 0 8px;font-size:16px}
+@media(max-width:490px){#checkBody{padding:0 14px 10px}#checks>.heading{padding:12px 14px}.checkRow button{padding:8px 10px}}
+#openChecks{background:transparent;box-shadow:inset 0 0 0 1px #87b7a9;color:#f6fffa}
+#openChecks:hover{background:#256354}
+#openChecks svg{width:24px;height:24px;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;fill:none}
+@media(max-width:1050px){.channels nav{gap:9px}.channels nav button{padding-inline:13px;font-size:16px;gap:7px}}
+@media(max-width:540px){.channels nav{gap:6px}.channels nav button{padding-inline:3px;font-size:14px;gap:4px;white-space:nowrap}.channels nav img,#openChecks svg{width:19px;height:19px}}
+@media(max-width:390px){.channels nav button{font-size:13px}#openChecks svg{display:none}}
+#daily{width:min(1240px,92%);margin:0 auto 22px;display:grid;grid-template-columns:1fr 1fr;gap:18px;overflow:auto;min-height:0}
+#daily article{display:flex;flex-direction:column;background:var(--surface);border-radius:20px;padding:clamp(18px,2.5vw,38px);min-width:0}
+#daily article>div{margin-top:auto}#daily h2{font-size:20px}#daily p{margin-bottom:12px}#daily .command-copy{margin:0;max-width:340px}
+#daily .command-copy code{background:transparent;overflow-wrap:anywhere}
+#manager h2,#foundBots strong{overflow-wrap:anywhere}
+#foundBots button{width:100%;display:block;text-align:left;margin:12px 0;padding:16px}
+#foundBots small{margin-top:5px;color:inherit;font-weight:400}
+#manager .heading>div{min-width:0}
+@media(max-width:850px){#daily{width:min(94%,630px);grid-template-columns:1fr}}
+</style></head><body>
+<header><div class="row logo"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M4 11Q4 3 13 3H28Q36 3 36 12V24Q36 32 27 32H17L6 38l1-9Q4 27 4 23Z"/><g fill="var(--on-accent)"><circle cx="14" cy="16" r="2"/><circle cx="26" cy="16" r="2"/></g><path d="M15 22Q20 27 25 22" fill="none" stroke="var(--on-accent)" stroke-width="2.2" stroke-linecap="round"/></svg>Alex <small>Community</small></div>
+<button type="button" id="openGuide" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg>新手指南</button>
+<button id="openUpdate" type="button" aria-label="检查更新" title="检查更新" aria-haspopup="dialog">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8.2 8.2 0 0 0-14-4L4 8M4 3v5h5M4 14a8.2 8.2 0 0 0 14 4l2-2m0 5v-5h-5"/></svg>
+    <span>检查更新</span></button>@@appearance@@</header>
+<div id="blocked" hidden role="alert"></div><div class="channels">
+<div><h1 id="platformTitle">接入聊天平台</h1><p id="platformHint">同一个 Alex，可以从微信或 QQ 继续聊。</p></div>
+<nav aria-label="聊天平台与功能自检">
+<button id="wechat" aria-haspopup="dialog"><img alt="" src="data:image/png;base64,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">接入微信</button>
+<button id="qq" aria-haspopup="dialog"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAD4AAAA+CAMAAABEH1h2AAABOFBMVEUAAAAAAAAAAAAAAAAAAAAAAAAAAAD/qgAAAAAAAAAAAAAAAAAAAAAAAAD/qwA6JQAAAAD/qgAAAAAAAAD/AAr/AAb/qgD6pADWigDDfgAAAACDVQD/qgD/qgD/AAf/qQD/AAb/AAmrAAn/AAZuRwD/AAmwAAz/AAP/qwDEAAz/qwD/qwAAAAD/////AAb/qgAgICDf39+AgIDv7++/v7//3+QQEBDmlACgoKBAQEDGAAn/naxgYGDFfwCvr68RCwCQkJAwMDDnAAoyAAZiQABBKwBwcHD/LFZQUFBTAwshCwIRAAL1nwAxIADPz8+2AApvAAn3AAiTYACEVQD/tsD/jJ3/WHP/RGT/BkaVAAmFAAnWAAhDAAfWigC0dACkagBzSgBSNQD/e4//aoJ/f39fX191Ljj/ACNyaO4HAAAALHRSTlMAvyDf72Cf34AQQDBwryCjULqQfxXv79fX18+/kIBoWEDf37+/n5CQj0AwEMawQLgAAALaSURBVEjHzZbXWuJAGIbFhC6uuq69bW/fQEIwAZeOioDYe3fr/d/BkhlGWJKZxPXE9yhPwpu/zDD5h54p0ZHQnAJACUyMRR8rxwLoJzT8GHmYyv/7gqAKJ4pf/yVcUeN+7Sf4cQhRot7rpYCiZYiu0atfBimDkfCduk4I0U37PaRDGoyY15KBkSM2mwCy9oVhghLw0ENgpDsRtWIRgEH0jE4q/sIrYGSJAeQyAGjiO1vwE34MPLqtV2w9kzNI0cihS9Qrd177T2TLtk5rByfoI3du2SuXZ53nhOR952g6MfK8i1k8oHiVztFMMEwNHHnxEXBK94e311bKxirc3G2UwIl7d+6wkBqksO7duwAo7ZQL22CMeOpYt5zR22BEZDpnvfBP5NsNwFtX0KN5f1C4trYt6+aANo4zIY0uRx79TaMmd1u1vQ9CeyXZ4XL3Yu+q1hrwmrXG3vlutfP81aRIf5/sY796ucaoVvf7HywJ7MmkL94K9KWkP1bc9dc+9Y+u9mdfrrB5oWbjfG3fQ63uXly13LZ9VIVN7ffxiZv35+z0x3GjJTwvg2BsklWufGMcHa2uEkoFjKh4w5Z7Ohlki29c8TGXleh54Wkf5HpRom+ii2NUSKBLRqKnITpyVH+6IPsYOEU/ujqgj8BX60THdaJPJ99P6vX6Wf3UfeFUl+M6QO+xbSMmR9tGTzxn5yJ07bckuknLDji/lADm2EtMsb3Dmj6sOlrPpsYEWzkR5W7VMYeuqHG+fGmhXuEbLjI4ogXjD98J05DlHmI/H3MfhmXh8zy4/Dtj6q52lv1VZdCuouKWvq4JRhPn5s8ZAluaeq98bTD/jE/76+Js064/rfeHpl1rzyyPyuXRcXsWomOMmS/qzC3TrV467Dya+iR7wfJUdxLhw4SmaaCU+LwSlvjTKY5118YDpY2D7RRnUax/WRgPh1OM8PTs/IsO7+ZnevfC4wujQ8+Gv2sec3AKXOACAAAAAElFTkSuQmCC">接入 QQ</button>
+<button id="openChecks" type="button" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>功能自检</button>
+</nav></div>
+<div id="manager" hidden>
+<div class="heading"><div><h2 id="runtimeTitle"></h2><small id="running"></small></div>
+<div class="row"><button id="viewMode" class="quiet">安装与配置</button><button id="toggle"></button><button id="workerUpdate" hidden>升级 Worker</button><button id="prefs">运行设置</button><button id="private" class="primary">私人网页</button></div></div>
+<small id="planRuntime" hidden></small><div id="runtimeNote" class="message" role="status"></div></div>
+<div id="daily" hidden>
+<article><h2>个人设置与聊天记录</h2><p id="dailySettings"></p><div id="settingsCommand"></div></article>
+<article><h2>检查消息收发</h2><p>在绑定的微信或 QQ 私聊中发送，收到英文状态回复即可确认该通道收发正常。</p><div id="statusCommand"></div></article>
+</div>
+<main>
+<section id="setup">
+<div class="trial"><h2>模型试聊</h2><span>可选</span></div>
+<p id="trialHint">在本机测试模型和语气，消息不会发到微信或 QQ。</p>
+<form id="form" autocomplete="off">
+<div id="trialPlan"></div><div id="trialAPI"><label for="base" class="field">接口地址</label>
+<input id="base" type="url" required maxlength="512" placeholder="https://example.org/v1" autocomplete="off" spellcheck="false">
+<small>填写兼容 Chat Completions 的 HTTPS 地址，包含版本路径。</small>
+<label for="key" class="field">API Key</label>
+<input id="key" type="password" required maxlength="2048" autocomplete="new-password" placeholder="输入这个服务商的密钥">
+<small>不保存密钥。断开或闲置 30 分钟后清除。</small>
+<label id="consent"><input type="checkbox" id="agree" required><span>我同意将密钥和请求发送给 <span id="target">所填服务商</span>。模型测速和试聊连接各发一次 Hi，可能计费。</span></label>
+<div class="heading" id="modelRow"><label for="model" class="field">聊天模型</label><button type="button" id="models" class="quiet" disabled>获取模型列表</button></div>
+<input id="model" required maxlength="160" placeholder="搜索或输入模型 ID" autocomplete="off" spellcheck="false">
+
+</div><div class="message" id="error" role="status"></div>
+<button id="go" class="primary">连接并试聊</button>
+</form></section>
+<section id="chat" hidden>
+<div class="trial"><h2>模型试聊</h2><span>试聊中</span></div>
+<p>仅用于测试，消息不会发到微信或 QQ。</p>
+<div class="heading"><div class="row"><img class="chatAvatar" alt="" src="data:image/jpeg;base64,@@portrait@@"><div><strong id="who">Alex</strong><small id="connected"></small></div></div><button id="disconnect" class="quiet">结束试聊</button></div>
+<small id="trialUsage" hidden>正在使用 ChatGPT 套餐 · <a target="_blank" rel="noreferrer" href="https://chatgpt.com/settings/usage">管理用量</a></small><div id="feed" role="log" aria-live="polite"></div>
+<div id="chips"><button>How’s it going?</button><button>Tell me a joke</button><button>Send me your avatar</button></div>
+<form id="talk" class="row"><input id="line" placeholder="输入试聊消息…" maxlength="500" autocomplete="off" required aria-label="试聊内容"><button class="primary" id="submit">发送</button></form>
+<small>试聊不保留上下文，也不会改变正式机器人的设置。</small>
+<div id="chatError" class="message" role="status"></div>
+</section>
+<section id="partner">
+<div class="me"><img src="data:image/jpeg;base64,@@portrait@@" alt="橘猫头像"><div><h2>定制聊天伙伴</h2><p>接入时沿用当前选择，试聊即时生效。</p></div></div>
+<label for="nick" class="field">英文名</label><input id="nick" type="text" value="Alex" maxlength="20" pattern="[A-Za-z][A-Za-z'\-]{0,19}" required autocomplete="off">
+<div class="field" id="tone">聊天风格</div><div id="looks" role="radiogroup" aria-labelledby="tone"></div>
+<div class="field" id="difficulty">英语难度</div><div id="levels" role="group" aria-labelledby="difficulty"></div>
+<div class="actions"><button id="save">保存到安装配置</button><button id="restore" class="quiet">恢复默认</button></div>
+<div id="saved" class="message" role="status"></div>
+</section></main>
+<dialog id="checks" aria-labelledby="checkTitle">
+<div class="heading"><h2 id="checkTitle">功能自检</h2><button id="checkClose" autofocus>关闭</button></div>
+<div id="checkBody">
+<small id="checkIntro" role="status"></small>
+<div id="checkRows"></div>
+<div id="checkChannels"></div>
+<div id="checkCommands"></div>
+</div>
+<small id="checkSummary" role="status"></small>
+<div class="heading" id="checkActions"><button id="checkSettings" class="quiet">修改配置</button><button id="useChecks" hidden>仅用文字</button><button id="checkAll" class="primary">一键检测</button></div>
+</dialog>
+<dialog id="updates" aria-labelledby="updateTitle" aria-describedby="updateStatus">
+    <div class="heading"><h2 id="updateTitle">桌面版更新</h2><button type="button" class="quiet" id="updateClose">关闭</button></div>
+    <div id="updateTabs" role="group" aria-label="更新位置"><button type="button" data-update="local">本机</button><button type="button" data-update="cloud">Cloudflare</button><button type="button" data-update="server">自有服务器</button></div><small id="updateCurrent"></small>
+    <div id="updateDetail">
+      <strong role="status" id="updateStatus"></strong>
+      <div id="updateNotes" hidden></div>
+      <progress hidden id="updateProgress" max="100" aria-label="更新进度"></progress>
+    </div>
+    <small id="updateHint"></small>
+    <div id="updateActions"><button id="updateLater" type="button">稍后</button><button type="button" class="primary" id="updateNext"></button></div>
+    </dialog>
+    <dialog id="guide" aria-labelledby="guideTitle">
+<div class="heading"><h2 id="guideTitle">新手指南</h2><button type="button" id="guideClose" autofocus>关闭</button></div>
+<div id="guideBody" tabindex="0"><p id="guideIntro"></p><div id="guideLines"></div><p id="guideFoot"></p></div>
+</dialog>
+<dialog id="details" aria-labelledby="routeTitle">
+<h2 id="routeTitle" tabindex="-1">想在哪里运行机器人？</h2>
+<div id="picker">
+<p data-platform="wechat">选择运行位置，配置好模型后用本人微信扫码。</p>
+<p data-platform="qq">先在 QQ 开放平台创建机器人，准备 AppID、AppSecret 和私聊网关权限。电脑和服务器可单独运行 QQ。</p>
+<div id="routes">
+<button data-view="cloud"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a5 5 0 1 1 .3-10 6.4 6.4 0 0 1 12.5 1A4.5 4.5 0 0 1 18 19Z"/></svg><span><strong>Cloudflare Workers<em>推荐</em></strong><small data-platform="wechat">有免费额度，无需电脑常开，可追加 QQ</small><small data-platform="qq">有免费额度，需先接入微信</small></span></button>
+<button data-view="desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M7 21h10"/></svg><span><strong>这台电脑</strong><small>支持 ChatGPT 登录，需保持开机联网</small></span></button>
+<button data-view="host"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M6 6.5h3M6 17.5h3"/></svg><span><strong>自有服务器</strong><small>通过 SSH 隧道管理，支持 ChatGPT 登录</small></span></button>
+</div>
+<small>Cloudflare 需 API Key，免费额度仅适用于托管。选择 ChatGPT 账号后，可在登录前查看 OpenAI 官方限制。</small>
+<small>请用独立账号或机器人测试，避免影响已有连接。</small></div>
+<div id="host" hidden>
+<div class="steps"><span>1 启动服务</span><span>2 自动连接</span><span>3 授权管理</span></div>
+<section id="serverSetup">
+<h3>在服务器终端启动 Alex</h3>
+<small>安装 Node.js 24，解压同版本的源码包。在含有 package.json 的目录运行这两行。</small>
+<div class="command-copy"><code data-copy="复制服务器安装和启动命令">npm ci --omit=dev
+npm run server</code></div>
+<small>看到 <strong>Server ready</strong> 后，保持这个终端打开。服务已运行可直接继续。</small>
+<details><summary>重启后如何恢复？</summary>
+<small>选过「常驻保存」时，在服务器原目录运行下面的命令即可恢复。常驻保存不会设置开机自启，临时模式退出后需重新绑定。</small>
+<div class="command-copy"><code data-copy="复制恢复运行命令">npm run resume</code></div>
+</details></section>
+<section id="computerSetup" hidden>
+<h3>连接你的服务器</h3>
+<div id="sshForm">
+<small>Alex 会调用电脑上的 OpenSSH 建立安全隧道，无需手动运行本机命令。</small>
+<div id="sshFields">
+<label class="field">服务器地址<input id="sshHost" placeholder="IP 地址或域名" autocomplete="off" spellcheck="false" maxlength="253"></label>
+<label class="field">SSH 用户名<input id="sshUser" placeholder="例如 ubuntu" autocomplete="off" spellcheck="false" maxlength="64"></label>
+<label class="field">SSH 端口<input id="sshPort" value="22" inputmode="numeric" autocomplete="off" maxlength="5"></label>
+</div>
+<small>优先用已有密钥。首次连接或需要密码时，请在启动 Alex 的窗口里按系统提示操作。</small>
+<button class="quiet" id="sshExisting">使用已建立的 SSH 隧道</button>
+</div>
+<div class="hint" id="sshWatch" role="status" hidden>
+<strong>正在建立 SSH 隧道…</strong><progress aria-label="正在连接"></progress>
+<small>请查看启动 Alex 的窗口。如有提示，先核对服务器指纹，再按 OpenSSH 提示登录。连接成功后会自动继续。</small>
+</div>
+</section>
+<section id="serverConfirm" hidden>
+<h3>回到正在运行 Alex 的服务器终端</h3>
+<small>看到 <strong>Enter the 6 digits</strong> 提示后，粘贴下方确认码并按回车。仅在自己的服务器上确认，切勿转发。</small>
+<div id="linkDigits"></div>
+<small id="linkStatus"></small>
+<small id="linkDestination"></small>
+</section>
+</div>
+<div id="cloud" hidden>
+<p id="cloudNote"></p>
+<div class="hint" role="status" aria-live="polite" aria-atomic="true">
+<strong id="toolTitle"></strong><small id="toolHint"></small>
+<progress id="toolBar" aria-labelledby="toolTitle" hidden></progress>
+</div>
+<button id="cloudInstall" class="primary wide" hidden>一键安装部署工具</button>
+<div id="cloudActions" hidden><button id="cloudLogin" class="primary">登录 Cloudflare</button><button id="cloudList">读取已登录账户</button></div>
+</div>
+<div id="found" hidden>
+<p id="foundNote"></p><div id="foundBots"></div>
+<small>选择机器人只会在这台设备保存管理记录。不会重新绑定、修改配置或升级。</small>
+<button id="newDeployment" class="quiet wide">另建一个微信机器人</button>
+</div>
+<div id="configure" hidden>
+<div class="hint" id="summary"></div>
+<div id="currentPlanLimits" hidden></div>
+<div id="cloudChoice" hidden><label class="field" for="account">部署账户</label><select id="account"></select></div>
+<div id="provider">
+<div id="setupPlan"></div><div id="setupAPI"><label class="field" for="service">模型接口地址</label>
+<input id="service" maxlength="512" placeholder="https://example.org/v1" autocomplete="off" spellcheck="false">
+<small>兼容 Chat Completions 的 HTTPS 地址，包含版本路径。</small>
+<label class="field" for="accessKey">API Key</label>
+<input id="accessKey" type="password" autocomplete="new-password" maxlength="2048" placeholder="填写服务商提供的密钥">
+<label class="check"><input type="checkbox" id="accept"><span>我同意将密钥和聊天请求发送给 <strong id="domain">所填服务商</strong>。模型测速和接入验证各发一次 Hi，可能计费。</span></label>
+<div class="heading"><label class="field" for="modelName">聊天模型</label><button id="listModels" class="quiet" disabled>获取模型列表</button></div>
+<input id="modelName" placeholder="搜索或输入模型 ID" autocomplete="off" maxlength="160"></div>
+</div>
+<div id="setupCheckBox"><button id="setupChecks" class="wide" aria-haspopup="dialog">功能自检</button><small id="checkHint">首次接入先检测主模型。缺少的能力可补配专用服务或保持关闭。</small></div>
+<div id="qqFields">
+<small>先在 QQ 开放平台创建独立机器人，确认本人私聊及网关权限。选择扫码会在运行向导的机器上从 npm 临时安装腾讯扫码组件 1.2.0，禁用安装脚本。组件单独提供，请先确认有权使用。也可以直接手填。</small>
+<button id="qqScan" class="quiet wide">安装扫码组件并用 QQ 授权</button>
+<div id="qqScanView" hidden><img width="224" height="224" alt="手机 QQ 扫码授权" id="qqQR" hidden><p id="qqScanHint" role="status"></p></div>
+<div id="manualQQ">
+<label class="field" for="appId">QQ 机器人 AppID</label><input id="appId" maxlength="24" autocomplete="off" inputmode="numeric">
+<label class="field" for="secret">AppSecret</label><input id="secret" type="password" autocomplete="new-password" maxlength="512">
+<small>在 <a href="https://q.qq.com/" target="_blank" rel="noreferrer">QQ 开放平台</a> 创建或查看机器人。验证成功后，用本人 QQ 私聊机器人配对。</small></div></div>
+<label id="persistRow" class="check"><input type="checkbox" id="persist"><span><strong>可选 · 常驻保存</strong>。<span id="persistPlace">本机</span>受限文件未加密，包含密钥、平台凭据和启用的数据。默认只在内存中使用，退出进程后清除。</span></label>
+<p id="memoryGuide" class="hint">默认只开文字聊天。绑定后私聊发送 /setting，进入私人网页开启记忆，自动学习和长期存档可分别选择。两个平台共用一个 Alex。</p>
+<div id="advanced" hidden>
+<details id="renewCredentials"><summary>更新原账号的绑定凭据</summary>
+<small>仅更新同一微信身份或同一 QQ 应用的凭据，不会转移聊天数据。更新成功后重新启动收信。</small>
+<button id="refreshWX" class="quiet wide">重新扫描微信二维码</button>
+<div id="refreshQQFields"><label class="field">原 QQ AppID<input id="sameApp" autocomplete="off"></label>
+<label class="field">新 AppSecret<input id="sameSecret" type="password" autocomplete="new-password"></label>
+<button id="refreshQQ" class="quiet wide">验证并更新 QQ 凭据</button></div></details>
+<div id="deployment" hidden>
+<p id="deploymentStatus"></p>
+<label class="field" for="webOrigin">私人网页 HTTPS 地址（可选）</label>
+<input id="webOrigin" type="url" placeholder="https://chat.example.org" maxlength="160">
+<small>需使用此账户下的专用子域名。启用后，在本人私聊发送 /setting 登录，再分别开启记忆、自动学习和存档。留空会关闭网页。</small>
+<label class="check"><input id="bindDomain" type="checkbox">同时为 Worker 配置这个自定义域名</label>
+<label class="check"><input id="domainConsent" type="checkbox">确认拥有这个域名，已检查 DNS 和绑定，允许更改网页入口</label>
+<label class="check"><input id="workersAI" type="checkbox">启用 Workers AI（含 PDF 提取，可能产生费用）</label>
+<small>仅开启网页后可启用陪伴与成长。若仅升级代码，保留原设置并确认升级即可。修改地址后，请在控制台检查旧域名和路由。</small>
+<div id="recoverPair" hidden><p>QQ 已配置。若尚未完成配对，请在已绑定的微信私聊发送以下指令。旧码立即失效，已绑定账号不会被替换。</p>
+<div class="command-copy"><code data-copy="复制微信配对恢复指令">/qqpair</code></div></div>
+</div>
+<p>应用首页的英文名、语气与难度。保存时会重启收信，已绑定账号保持不变。</p>
+<label class="check"><input id="switchModel" type="checkbox">管理模型、账号和密钥</label><small id="switchHint" hidden>切换聊天服务商或账号后，原服务的媒体模型会关闭。独立服务保持不变，重新设置前请核对接收方。</small>
+</div>
+<div id="setupMedia" hidden>
+<label class="check" id="firstAI" hidden><input type="checkbox" id="initialAI">启用 Workers AI（含 PDF 提取，可能产生费用）</label>
+<details id="mediaOptions"><summary>图片、语音和 PDF · 可选</summary>
+<small>使用聊天服务商，可能计费。原声和看图还需在私人网页开启。听音和看图留空时沿用聊天模型。生图、朗读留空时关闭。PDF 留空时仅在已启用 Workers AI 时可用。</small>
+<label class="field" for="visionModel">看图模型</label><input id="visionModel" maxlength="160">
+<label class="field" for="audioModel">听音模型</label><input id="audioModel" maxlength="160">
+<label class="field" for="pdfModel">PDF 生词提取模型（可选）</label><input id="pdfModel" maxlength="160"><small>填写后，导入 PDF 时会把整份文件交给所选服务商的 Responses 接口，请只发送生词表。</small>
+<label class="field" for="imageModel">生图模型</label><input id="imageModel" maxlength="160">
+<label class="field" for="speechModel">朗读模型</label><input id="speechModel" maxlength="160">
+<label class="field" for="voice">音色</label><input id="voice" maxlength="160">
+</details>
+<details id="independent"><summary>独立媒体服务 · 可选</summary>
+<small>每项使用自己的 HTTPS 接口和密钥，优先于上面的设置。服务商将收到相应内容，可能计费。看图和听音可能包含相关聊天上下文。PDF 会整份发送。移除后恢复上方设置，请先核对接收方。</small>
+<div id="serviceRows"></div></details>
+</div><div id="advancedFeatures" hidden>
+<label class="check"><input id="speaking" type="checkbox">英语成长（需开启记忆、学习与原声）</label>
+<details><summary>主动陪伴</summary>
+<label class="check"><input type="checkbox" id="companion">允许额外问候和获取公开资讯（需开启记忆）</label>
+<label class="check"><input type="checkbox" id="think">允许模型参考近期聊天选择话题，可能计费</label></details></div>
+<div id="confirmBox" hidden><label for="confirmTarget" class="field">核对后输入或粘贴上方完整 Worker 名称</label><input id="confirmTarget" autocomplete="off"></div>
+<label id="joinRow" class="check" hidden><input id="join" type="checkbox"><span>将这个平台接入同一个 Alex。我有权在两端共用资料、聊天记忆、词库、口语进度和设置，并让同一个模型使用相关内容。已开启的存档也会包括新通道，以后可在任一端管理全部数据。</span></label>
+<button class="primary wide" id="bind"></button></div>
+<div id="scan" hidden><img id="qrImage" alt="微信绑定二维码"><p id="scanText" role="status"></p>
+<div id="verifyPin" hidden><label class="field" for="pin">微信显示的配对数字</label><input id="pin" type="password" inputmode="numeric" autocomplete="off"><button id="submitPin" class="primary wide">继续验证</button></div></div>
+<div id="pairing" hidden><p>首次成功配对的账号将获得使用权。请勿转发配对码。</p>
+<div class="chatCheck"><strong><img id="pairIcon" alt="">用本人 QQ 私聊发给机器人</strong>
+<div id="pairCommand"></div><small id="until"></small></div>
+<div id="cloudPairCheck" hidden class="chatCheck"><strong>配对后在同一个 QQ 私聊中发送</strong>
+<div class="command-copy"><code data-copy="复制 QQ 状态检查指令">/status</code></div></div>
+<div id="cloudPairGuide" class="guideNext" hidden></div>
+<button class="quiet" id="rotate">重新生成配对码</button></div>
+<div id="loginBox" hidden>
+<button id="deviceStart" class="primary wide">用绑定的私聊确认此设备</button>
+<div id="deviceChallenge" hidden></div>
+<small>仅确认自己发起的登录。也可以使用下面的一次性凭证。</small>
+<p>在已绑定的微信或 QQ 私聊中发送以下指令。</p>
+<div class="command-copy"><code data-copy="复制登录指令">/setting</code></div>
+<p>把回复中以 ALX1 开头的凭证粘贴到这里，5 分钟内有效，仅限一次。</p>
+
+<label class="field" for="ticket">一次性凭证</label><input id="ticket" type="password" autocomplete="off">
+<button class="primary wide" id="login">打开私人网页</button></div>
+<div id="successBox" hidden><p id="result"></p>
+<div class="chatCheck"><strong><img id="verifyIcon" alt=""><span id="verifyWhere"></span></strong>
+<div class="command-copy"><code data-copy="复制私聊验证消息">/status</code></div>
+<small>收到英文状态回复，说明收发正常。再发一句 Hi 测试模型，可能消耗额度。</small></div>
+<div id="successGuide" class="guideNext"></div></div>
+<div id="feedback" class="message" role="status"></div>
+<div class="actions"><button id="back" class="quiet" hidden>返回</button><button id="close">关闭</button><button id="hostNext" class="primary" hidden>下一步</button></div></dialog>
+<dialog id="planWelcome"><h2>正在使用 ChatGPT 套餐</h2><p>Alex 的模型请求会使用你的套餐额度或已允许的积分。你可以在 ChatGPT 的用量设置中管理授权和限额。</p><button type="button" class="primary">知道了</button></dialog>
+<template id="planTemplate">
+<div class="method" role="group" aria-label="模型接入方式"><button type="button" class="byKey" aria-pressed="true">API Key</button><button type="button" class="byPlan" aria-pressed="false">ChatGPT 账号</button></div>
+<div class="planBody" hidden>
+<div class="planLimits" role="note">
+<span class="heading"><strong>OpenAI 官方限制</strong><a href="https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations" target="_blank" rel="noreferrer">查看官方文档</a></span>
+使用 ChatGPT 套餐接入 Alex 时，以下功能暂不可用。
+<ul>
+<li><b>原声理解</b>只能读取平台已有的转写，无法纠正发音。</li>
+<li><b>语音合成</b>无法发送语音回复或示范朗读。</li>
+<li><b>视频理解</b>无法直接分析视频内容。</li>
+<li><b>AI 生图</b>无法生成新图片。看图取决于模型和设置。</li>
+</ul>
+<small>如需听音、朗读或生图，可保留账号聊天，再到运行设置用独立 API Key 接入相应服务，可能另行计费。</small>
+</div>
+<small>符合条件的 Plus 或 Pro 用户可授权 Alex 使用套餐。登录在 OpenAI 官网完成，Alex 无法读取你的 ChatGPT 历史。</small>
+<label class="accountRow" hidden>账号与工作区<select class="planAccount"></select></label>
+<button type="button" class="beginLogin">Continue with ChatGPT</button>
+<button type="button" hidden class="cancelPlan">取消等待</button>
+<small class="planStorage">运行 Alex 的设备保存设备标识和注册映射。临时登录凭据仅在内存中，关闭启动窗口后清除。</small>
+<div class="planConnected" hidden>
+<label class="catalogRow">聊天模型</label>
+<div class="modelTools"><select class="planModel" hidden></select><input class="planSearch" placeholder="选择可用模型" autocomplete="off"></div>
+<div class="planActions"><button type="button" class="probePlan">测试连接</button><button type="button" class="reloadPlan">刷新模型</button></div>
+<small>测速和接入验证各发送一次 Hi。聊天、背词和已开启的后台请求都会消耗套餐额度。</small>
+</div>
+<div class="planStatus message" role="status"></div>
+<div class="planActions"><a target="_blank" rel="noreferrer" href="https://chatgpt.com/settings/usage">管理用量</a>
+<button type="button" class="retryPlan" hidden>我已检查，恢复请求</button>
+<button type="button" class="logoutPlan quiet" hidden>退出账号</button></div>
+</div>
+</template>
+<template id="modelTools">
+<div class="modelTools">
+<div class="combo">
+<div class="modelLine"><button type="button" class="expand" aria-label="展开模型列表" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+<div class="results" hidden><div class="count" role="status"></div><div class="choices" role="listbox" aria-label="聊天模型"></div></div>
+</div>
+<div class="toolRow">
+<button type="button" class="manage quiet" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>管理与测速</button>
+<button type="button" class="probe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>测试连接</button>
+</div>
+<div class="toolsPanel" hidden>
+<strong>快捷填入官方接口</strong>
+<small>更换地址会清空密钥和模型。其他服务可直接填写地址。</small>
+<div class="presets"><button type="button" data-base="https://api.openai.com/v1">OpenAI</button><button type="button" data-base="https://generativelanguage.googleapis.com/v1beta/openai">Gemini</button><button type="button" class="quiet" data-base="">清空输入</button></div>
+<small>未选模型时只测列表接口。选好模型后发送一次 Hi，显示向导收到完整回复的耗时。部署后的速度可能不同。</small>
+</div>
+<div class="message probeResult" role="status"></div>
+</div>
+</template>
+<script nonce="@@nonce@@">
+@@client@@
+</script></body></html>

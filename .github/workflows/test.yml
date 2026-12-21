@@ -1,0 +1,35 @@
+name: Local regression
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  local:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:art
+      - run: node dependencies.js
+      - run: npm test
+      - name: Browser settings regression
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm.cmd install --prefix "$env:RUNNER_TEMP/alex-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          if ($LASTEXITCODE) { throw "Browser test dependency unavailable" }
+          $env:ALEX_BROWSER_TEST = ([uri](Resolve-Path "$env:RUNNER_TEMP/alex-browser/node_modules/playwright-core/index.mjs").Path).AbsoluteUri
+          node --test --test-name-pattern="Edge saves" console.test.js
+      - run: npm run check
+      - run: npm run test:archive
+      - run: npm run test:voice-worker
