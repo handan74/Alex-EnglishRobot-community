@@ -1,5 +1,9 @@
 # Candidate changelog
 
+## 0.6.3-rc.20 · 2026-12-21
+
+- Update checks and signed packages now use the renamed community repository. Older clients require a one-time manual upgrade. Existing local settings and data directories stay in place.
+
 ## 0.6.3-rc.19 · 2026-12-21
 
 - Discover verified Cloudflare deployments after login and remember the selected Worker without overwriting settings. Upgrades require separate confirmation.
