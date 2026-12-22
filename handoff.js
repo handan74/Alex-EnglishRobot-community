@@ -3,7 +3,7 @@ import {request} from "node:http";
 
 // Only a person at the running server's terminal can approve a request.
 // The six digits select a pending request. They never authorize an HTTP call.
-export function terminalPairing(prompt,issue){
+export function terminalPairing(prompt,issue,grant){
   const waiting=new Map();
   function prune(){
     for(const [id,item] of waiting)if(item.until<=Date.now())waiting.delete(id);
@@ -28,7 +28,7 @@ export function terminalPairing(prompt,issue){
       if(op!=="poll")return {reason:"linkExpired"};
       if(!item.ticket)return {pending:true};
       waiting.delete(id);
-      return {ticket:item.ticket};
+      return {ticket:item.ticket,updateKey:grant?.(),channel:item.channel};
     },
     confirm(code){
       prune();
@@ -71,7 +71,7 @@ export async function throughTunnel({op,channel,id},port=47821){
     if(["linkExpired","tooMany","noTerminal"].includes(data.reason))return {reason:data.reason};
     if(op==="begin"&&valid(data.id)&&typeof data.code==="string"&&/^[1-9]\d{5}$/.test(data.code))
       return {id:data.id,code:data.code};
-    if(op==="poll"&&valid(data.ticket))return {ticket:data.ticket};
+    if(op==="poll"&&valid(data.ticket))return {ticket:data.ticket,...(valid(data.updateKey)?{updateKey:data.updateKey,channel:data.channel}:{})};
     if(op==="poll"&&data.pending===true)return {pending:true};
     if(op==="cancel"&&data.cancelled===true)return {cancelled:true};
   }catch{}

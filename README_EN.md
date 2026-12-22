@@ -4,6 +4,8 @@ A self-hosted, unofficial WeChat and QQ companion for one owner. Alex understand
 
 Text chat starts on your selected channel. Platform transcripts can be processed as text. Chat, polling and storage may cost money. History, learning, scheduled greetings, raw audio, photo analysis, generated media and public web access are opt-in. On Workers, built-in pictures are available on explicit request. Delivery metadata and pending responses are needed for retries.
 
+Windows x64 users can download the self-contained EXE from [Releases](../../releases). Preview builds have no Windows publisher certificate. The updater verifies signed releases from GitHub, with Cloudflare as a fallback.
+
 ## Connect your own Alex
 
 Install Node.js 24. Open Start.cmd on Windows or run `npm ci --omit=dev` and `npm start`. The local console opens with a single-use URL. Keep the terminal open. Choose WeChat or QQ, select ChatGPT and authorize plan usage in the official browser window or enter your HTTPS service URL, key and model, approve a Hi request, then scan with WeChat or enter QQ bot credentials and pair by private message. Preview is optional. Add the other channel from the same page only with authorization for the same data and administrative access. Both channels use one profile, conversation, vocabulary book, practice history and settings. Enable memory, learning and archiving separately. Send /setting and paste the five-minute ticket in the console.

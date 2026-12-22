@@ -402,6 +402,41 @@ test("feature checks require management, consent and one configured route, using
   await assert.rejects(readFile(join(dir,".alex-local","settings.json")));
 });
 
+test("linked cloud media diagnostics respect runtime defaults, explicit overrides and hidden settings",async()=>{
+  const {diagnostics}=await import("./cloud-discovery.js");
+  const {inspectRoutes}=await import("./diagnostics.js");
+  const {speechModel,imageModel}=await import("./media.js");
+  const ai={name:"AI",type:"ai"};
+  const inspect=(...bindings)=>{
+    const cloud={...diagnostics(bindings),linked:true};
+    return Object.fromEntries(inspectRoutes({...cloud.vars,MODEL:"saved"},cloud).map(r=>[r.key,r]));
+  };
+  const runtime={AI:{run:()=>assert.fail("must not generate media")}};
+  const plain=(name,text)=>({name,type:"plain_text",text});
+  const secret=name=>({name,type:"secret_text",text:"must-not-leak"});
+  const defaults=inspect(ai,plain("TTS_VOICE","custom"));
+  assert.equal(defaults.speech.voice,"custom");
+  for(const [key,field,model] of [["speech","TTS_MODEL",speechModel(runtime)],["image","IMAGE_MODEL",imageModel(runtime)]]){
+    const row=defaults[key];
+    assert.equal(row.mode,"remote");
+    assert.equal(row.host,"Workers AI");
+    assert.equal(row.model,model);
+    assert.equal(row.defaultModel,true);
+    assert.equal(inspect()[key].mode,"missing");
+    assert.equal(inspect(plain(field,model))[key].mode,"missing");
+    assert.equal(inspect(ai,plain(field,"disabled"))[key].mode,"disabled");
+    assert.equal(inspect(ai,plain(field,"@cf/invalid"))[key].mode,"unsupported");
+    const custom=inspect(ai,plain(field,"custom-model"))[key];
+    assert.equal(custom.model,"custom-model");
+    assert.equal(custom.defaultModel,false);
+    for(const name of [field,"SERVICE_"+key.toUpperCase(),"MEDIA_SERVICES"]){
+      const hidden=inspect(ai,secret(name));
+      assert.deepEqual(hidden[key],{key,mode:"unknown"});
+      assert.doesNotMatch(JSON.stringify(hidden),/must-not-leak/);
+    }
+  }
+});
+
 test("cloud preflight never offers a local call for Workers AI and treats unknown secrets conservatively",async t=>{
   const {post,credentials}=await fixture(t);
   const {inspectRoutes}=await import("./diagnostics.js");
@@ -413,4 +448,22 @@ test("cloud preflight never offers a local call for Workers AI and treats unknow
   assert.ok(rows.every(r=>r.mode!=="test"));
   assert.equal(rows.find(r=>r.key==="image").mode,"unknown");
   assert.equal(rows.find(r=>r.key==="pdf").mode,"remote");
+});
+
+test("SSH update capability is short-lived, edition specific, and restricted to the approved tunnel",async t=>{
+  let now=Date.now();
+  t.mock.method(Date,"now",()=>now);
+  const remote=await fixture(t,{remote:true,terminal:()=>{},switchVersion:()=>assert.fail("not approved")});
+  const local=await fixture(t,{tunnelPort:remote.server.address().port});
+  const begin=await (await local.post("tunnel",{op:"begin",channel:"update"})).json();
+  assert.equal((await local.post("server-update",{op:"check"})).status,400);
+  assert.equal((await remote.post("paired-update",{op:"check"},{"x-alex-tunnel":"1"})).status,403);
+  assert.ok(remote.confirm(begin.code));
+  assert.deepEqual(await (await local.post("tunnel",{op:"poll",id:begin.id})).json(),{updateConnected:true});
+  assert.equal((await (await local.post("init")).json()).pairedServer,true);
+  assert.equal((await local.post("server-update",{op:"check"},{"x-admin":""})).status,403);
+  assert.equal((await local.post("server-update",{op:"install",confirm:"1.0.0"})).status,400);
+  now+=900001;
+  assert.equal((await (await local.post("init")).json()).pairedServer,false);
+  assert.equal((await local.post("server-update",{op:"check"})).status,400);
 });

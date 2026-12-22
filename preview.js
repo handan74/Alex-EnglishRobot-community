@@ -16,7 +16,8 @@ import {listModels} from "./models.js";
 import {portrait} from "./assets/card-art.js";
 import {themeHead,appearancePicker} from "./theme.js";
 import {copyControls} from "./copy-controls.js";
-import {version} from "./release-info.js";
+import {updatePair} from "./paired-update.js";
+import {personal,version,releaseNotes} from "./release-info.js";
 import {latest,stage,active,commit,loadConsole} from "./source-update.js";
 
 export const styles=[
@@ -101,7 +102,7 @@ import {privatePage} from "./private.js";
 export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{port=0,remote=false,resume=false,channel,terminal,tunnelPort,sshOptions,switchVersion,code=root}={}){
   const tunnel=remote?null:localTunnel(sshOptions);
   const plans=new ChatGPT(root),runtime=new Runtime(root,plans,remote,code);
-  let offered,checking,preparing=false,retired=false;
+  let continuation,offered,checking,preparing=false,retired=false;
   const selected=data=>data?.kind==="chatgpt"?plans.bind(plans.select(data)):provider(data,true);
   let ticket,expires,admin,pairedChannel;
   const issue=target=>{
@@ -110,7 +111,8 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
     expires=Date.now()+(target?30000:10*60000);
     return ticket;
   };
-  const pairing=terminalPairing(terminal,issue);
+  const pair=updatePair(tunnelPort);
+  const pairing=terminalPairing(terminal,issue,remote&&switchVersion?pair.issue:undefined);
   const authorize=()=>{
     pairing.clear();
     return origin+"/#"+issue();
@@ -161,9 +163,11 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
         return out(403,{});
       }catch{return out(400,{})}
     }
+    const paired=req.url==="/paired-update"&&remote&&!!switchVersion&&req.headers.origin===undefined&&req.headers["x-alex-tunnel"]==="1";
     const viaTunnel=remote&&req.url==="/terminal-pair"&&req.headers.origin===undefined&&req.headers["x-alex-tunnel"]==="1";
+    if(req.url==="/paired-update"&&!paired)return out(403,{});
     if((req.url==="/terminal-pair"&&!viaTunnel)||(["/tunnel","/ssh"].includes(req.url)&&remote))return out(403,{});
-    if(req.method!=="POST"||(!viaTunnel&&(req.headers.origin!==origin||req.headers["x-preview"]!==nonce))||
+    if(req.method!=="POST"||(!paired&&!viaTunnel&&(req.headers.origin!==origin||req.headers["x-preview"]!==nonce))||
        req.headers["content-type"]!=="application/json")return out(403,{});
     try{
       let body="";
@@ -178,8 +182,17 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
         pairing.clear();
         return out(200,{admin,pairedChannel});
       }
-      if(!authorized)return out(403,{reason:"admin"});
-      if(req.url==="/updates"&&switchVersion){
+      if(paired){
+        if(!pair.authorized(data.key)||data.personal!==personal||!["check","install"].includes(data.op))return out(403,{reason:"serverMismatch"});
+        if(runtime.values&&!runtime.persist)return out(409,{reason:"releaseTemporary"});
+        if((await runtime.status()).cloud)return out(409,{reason:"serverMismatch"});
+        if(data.op==="install")data.consent=true;
+      }else if(!authorized)return out(403,{reason:"admin"});
+      if(req.url==="/server-update"&&!remote){
+        if(data.op==="disconnect"){pair.clear();tunnel.stop();return out(200,{})}
+        return out(200,await pair.execute(data));
+      }
+      if((paired||req.url==="/updates")&&switchVersion){
         if(preparing)return out(409,{reason:"updateBusy"});
         // A read-only release check must never block setup, SSH or chat controls.
         if(data.op==="check"){
@@ -189,6 +202,7 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
           }
           try{
             offered=await checking;
+            if(paired)return out(200,{personal,current:version,version:offered?.info.version});
             return out(200,{current:version,version:offered?.info.version,notes:offered?.info.notes,size:offered?.info.sourceSize});
           }catch(e){return out(400,{reason:e.reason||"releaseNetwork"})}
         }
@@ -199,10 +213,15 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
           if(runtime.values&&!runtime.persist)return out(400,{reason:"releaseTemporary"});
           if(runtime.cloud.tools.busy||runtime.job)return out(409,{reason:"updateBusy"});
           const next=await stage(root,offered,AbortSignal.timeout(90000));
-          if(req.headers["x-admin"]!==admin||res.destroyed)throw Error("Expired request");
+          if((paired?!pair.authorized(data.key):req.headers["x-admin"]!==admin)||res.destroyed)throw Error("Expired request");
           offered=null;
           res.setHeader("Connection","close");
-          return out(200,await switchVersion(next));
+          const result=await switchVersion(next,paired?null:data.plan);
+          if(paired){
+            if(result.rollback||result.current!==data.confirm)return out(409,{reason:"releaseInstall"});
+            return out(200,{personal,current:result.current});
+          }
+          return out(200,result);
         }catch(e){return out(400,{reason:e.reason||"releaseNetwork"})}
         finally{preparing=false}
       }
@@ -213,7 +232,14 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
       }
       if(req.url==="/tunnel"&&!remote){
         const reply=await throughTunnel(data,tunnelPort);
-        if(reply.ticket)tunnel.keep(data.id);
+        if(reply.ticket){
+          tunnel.keep(data.id);
+          if(reply.updateKey){
+            pair.accept(reply.updateKey);
+            if(reply.channel==="update")return out(200,{updateConnected:true});
+          }
+          return out(200,{ticket:reply.ticket});
+        }
         return out(reply.reason?400:200,reply);
       }
       const {id,choice,text,credentials}=data;
@@ -225,7 +251,8 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
       if(req.url==="/init"){
         let saved,locked=false;
         try{saved=await preferences(root)}catch{locked=true}
-        return out(200,{styles,levels,saved,locked,remote,channel,version,sourceUpdates:!!switchVersion});
+        const plan=continuation;continuation=null;
+        return out(200,{plan,styles,levels,saved,locked,remote,channel,version,releaseNotes,canReturn:remote&&pair.active()&&!!pairedChannel,pairedServer:!remote&&pair.active(),sourceUpdates:!!switchVersion});
       }
       if(req.url==="/save"){
         try{return out(200,await preferences(root,settings(choice)))}catch{return out(409,{})}
@@ -315,7 +342,7 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
     tunnel?.stop();
     await runtime.exclusive(async()=>{await runtime.close();await plans.close()});
   }
-  return {server,origin,authorize,runtime,confirm:pairing.confirm,retire};
+  return {server,origin,authorize,runtime,confirm:pairing.confirm,retire,version,hasPair:pair.active,continueUpdate:plan=>{continuation=plan},detach:()=>{pair.clear();tunnel?.stop()}};
 }
 // Keep the original data root and listening port across signed code switches.
 export async function managed(root,options){
@@ -324,7 +351,7 @@ export async function managed(root,options){
     process.chdir(dir);
     return fn(root,{...options,code:dir,resume,port,switchVersion});
   };
-  async function switchVersion(next){
+  async function switchVersion(next,plan){
     const launch=await loadConsole(next.dir);
     const port=current.server.address().port;
     const resume=!!current.runtime.running;
@@ -334,13 +361,14 @@ export async function managed(root,options){
     try{
       candidate=await listen(launch,next.dir,resume,port);
       await commit(root,next.dir);
+      if(plan)candidate.continueUpdate(plan);
       current=candidate;entry=launch;code=next.dir;
     }catch{
       await candidate?.retire();
       current=await listen(entry,code,resume,port);
       rollback=true;
     }
-    return {ticket:current.authorize().split("#")[1],rollback};
+    return {ticket:current.authorize().split("#")[1],rollback,current:current.version};
   }
   const dir=await active(root).catch(()=>{
     console.error("Alex · Cached release failed verification. Reopening original version.");

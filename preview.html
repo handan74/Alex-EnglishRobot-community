@@ -256,10 +256,31 @@ a{color:var(--link);text-underline-offset:3px}
 #openUpdate {app-region:no-drag;white-space:nowrap;flex:none;padding:8px 12px;background:transparent;color:var(--link)}
 #openUpdate:hover {background:var(--hover)}
 #openUpdate svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#updates {width:min(92%,480px);padding:clamp(18px,3vw,28px);max-height:88dvh;overflow:auto;scrollbar-width:thin}
+#updates {width:min(92%,530px);padding:clamp(18px,3vw,28px);max-height:88dvh;overflow:auto;scrollbar-width:thin}
+#updates[open] {display:flex;flex-direction:column}
+#updates>.heading,#updateActions {flex:none}
+#updateBody {display:flex;flex-direction:column;overflow:auto;scrollbar-width:thin}
+#updateBody>* {flex:none}
+#updateActions #updateServer {margin:0 auto 0 0}
+#updateActions button {white-space:normal}
+#updateActions .updateChoices {display:flex;align-items:center;gap:10px;margin-left:auto}
 #updateDetail {margin:18px 0 12px;padding:16px 18px;background:var(--field);border-radius:14px;overflow-wrap:anywhere}
 #updateStatus {font-size:16px;color:var(--link)}
-#updateNotes {white-space:pre-wrap;line-height:1.65;font-size:14px;max-height:24dvh;margin-top:10px;overflow:auto;scrollbar-width:thin}
+#updateLogTitle {font-size:16px;margin:12px 0 6px}
+#updates #updateNotes {flex:0 1 auto;min-height:88px;max-height:min(28dvh,270px);overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;font-size:14px;line-height:1.6;padding-right:6px}
+#updateNotes div {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#updateNotes time {color:var(--muted);font-size:13px}
+#updateNotes ul {margin:6px 0 10px;padding-left:20px}
+#updateNotes li {margin:4px 0}
+#updateNotes li::marker {color:var(--link)}
+#updateNotes summary {color:var(--link);cursor:pointer;font-weight:600;list-style:none;padding:4px 0}
+#updateNotes details[open] summary {margin-bottom:8px}
+#updateNotes details div:not(:first-of-type) {border-top:1px solid var(--border);padding-top:10px}
+@media(max-height:560px){
+  #updates {padding:12px 18px}
+  #updates #updateDetail {margin:8px 0 4px;padding:8px 12px}
+  #updates #updateLogTitle,#updates #updateActions {margin-top:6px}
+}
 #updateProgress {display:block;accent-color:var(--accent);margin-top:10px;width:100%;height:10px}
 #updateActions {margin-top:20px;display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
 #updates small {line-height:1.6;display:block;margin-top:4px}
@@ -284,7 +305,7 @@ a{color:var(--link);text-underline-offset:3px}
   .desktopFrame.compactFrame #openGuide svg {display:block}
 }
 
-#updateTabs{display:flex;gap:4px;border-radius:13px;padding:4px;margin:14px 0;background:var(--field)}#updateTabs button{flex:1;background:transparent;color:var(--muted);padding:8px 3px}#updateTabs button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}@media(max-width:580px){header .appearance{width:105px;grid-template-columns:repeat(3,1fr)}header .appearance span{font-size:0;gap:0}header .appearance svg{display:block}}
+#updateCurrent,#updateHint{overflow-wrap:anywhere;white-space:pre-line}#updateCurrent{font-variant-numeric:tabular-nums}#updateServer{padding:6px 0;margin-top:10px;color:var(--link);background:transparent;font-size:14px}@media(max-width:580px){header .appearance{width:105px;grid-template-columns:repeat(3,1fr)}header .appearance span{font-size:0;gap:0}header .appearance svg{display:block}}
 #checks{width:min(94%,620px);max-height:88dvh;overflow:hidden;padding:0}
 #checks[open]{display:flex;flex-direction:column}
 #checks>.heading{padding:16px 22px;flex:none}
@@ -346,7 +367,7 @@ a{color:var(--link);text-underline-offset:3px}
 </nav></div>
 <div id="manager" hidden>
 <div class="heading"><div><h2 id="runtimeTitle"></h2><small id="running"></small></div>
-<div class="row"><button id="viewMode" class="quiet">安装与配置</button><button id="toggle"></button><button id="workerUpdate" hidden>升级 Worker</button><button id="prefs">运行设置</button><button id="private" class="primary">私人网页</button></div></div>
+<div class="row"><button id="viewMode" class="quiet">安装与配置</button><button id="toggle"></button><button id="workerUpdate" hidden>检查更新</button><button id="prefs">运行设置</button><button id="private" class="primary">私人网页</button></div></div>
 <small id="planRuntime" hidden></small><div id="runtimeNote" class="message" role="status"></div></div>
 <div id="daily" hidden>
 <article><h2>个人设置与聊天记录</h2><p id="dailySettings"></p><div id="settingsCommand"></div></article>
@@ -400,15 +421,22 @@ a{color:var(--link);text-underline-offset:3px}
 <div class="heading" id="checkActions"><button id="checkSettings" class="quiet">修改配置</button><button id="useChecks" hidden>仅用文字</button><button id="checkAll" class="primary">一键检测</button></div>
 </dialog>
 <dialog id="updates" aria-labelledby="updateTitle" aria-describedby="updateStatus">
-    <div class="heading"><h2 id="updateTitle">桌面版更新</h2><button type="button" class="quiet" id="updateClose">关闭</button></div>
-    <div id="updateTabs" role="group" aria-label="更新位置"><button type="button" data-update="local">本机</button><button type="button" data-update="cloud">Cloudflare</button><button type="button" data-update="server">自有服务器</button></div><small id="updateCurrent"></small>
+    <div class="heading"><h2 id="updateTitle">检查更新</h2><button type="button" class="quiet" id="updateClose">关闭</button></div>
+    <div id="updateBody">
+    <small id="updateCurrent"></small>
     <div id="updateDetail">
       <strong role="status" id="updateStatus"></strong>
-      <div id="updateNotes" hidden></div>
       <progress hidden id="updateProgress" max="100" aria-label="更新进度"></progress>
     </div>
     <small id="updateHint"></small>
-    <div id="updateActions"><button id="updateLater" type="button">稍后</button><button type="button" class="primary" id="updateNext"></button></div>
+    <h3 id="updateLogTitle">更新日志</h3>
+    <div id="updateNotes" role="region" aria-labelledby="updateLogTitle" tabindex="0"></div>
+    <button type="button" class="quiet" id="updateLogin" hidden>使用本机 GitHub 登录检查新版</button>
+    </div>
+    <div id="updateActions">
+      <button type="button" id="updateServer" hidden>连接已有自建服务器</button>
+      <div class="updateChoices"><button id="updateLater" type="button">稍后</button><button type="button" class="primary" id="updateNext"></button></div>
+    </div>
     </dialog>
     <dialog id="guide" aria-labelledby="guideTitle">
 <div class="heading"><h2 id="guideTitle">新手指南</h2><button type="button" id="guideClose" autofocus>关闭</button></div>

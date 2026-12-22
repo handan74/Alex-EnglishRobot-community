@@ -3,10 +3,12 @@ const messages={
   checkFields:"请核对媒体模型和音色。@cf/ 开头的朗读或生图模型需要 Cloudflare 部署并启用 Workers AI。",
   checkBusy:"有一项实测正在运行，请等待结果后再试。",
   checkExpired:"本次自检已过期或配置已改变，请重新检查。",
+  serverMismatch:"两端版本或更新包不一致，已停止。请确认版本、授权与发布附件。",
+  serverLost:"无法核实服务器版本，请重新连接 SSH 后检查。",
   updateBusy:"请先等当前操作结束，再检查更新。",
   releaseMissing:"暂时没有可用的公开更新包。发布后可在这里重新检查。",
   releaseInvalid:"更新来源、签名或文件校验未通过，已停止更新。",
-  releaseNetwork:"无法获取更新，请检查 GitHub 连接后重试。",
+  releaseNetwork:"无法获取更新，请检查网络后重试。",
   releaseLimit:"GitHub 暂时限制了访问，请稍后重试。",
   releaseInstall:"无法准备新版，请检查 Node.js、npm 网络和剩余空间。旧版仍在运行。",
   releaseTemporary:"当前机器人只保存在内存中。为避免丢失临时绑定，请先完成备份，退出后再更新。",
@@ -355,13 +357,17 @@ function hostPage(step){
   $("hostNext").hidden=step===2;
   $("hostNext").textContent=step?"连接服务器":"下一步";
   $("linkDestination").textContent="确认后优先打开已有机器人的日常管理。新机器人将继续接入 "+platform+"，沿用你选的名字、语气和难度，试聊密钥和聊天内容不会转移。";
-  if(updateLink)$("linkDestination").textContent="确认后在服务器管理页检查更新，不会添加或修改聊天平台。";
+  if(updateLink)$("linkDestination").textContent="确认后将一起检查客户端和服务器版本，不会修改聊天平台。";
 }
 async function waitForLink(session){
   if(linkSession!==session||!box.open)return;
   try{
     const result=await api("tunnel",{op:"poll",id:session.id});
     if(linkSession!==session||!box.open)return;
+    if(result.updateConnected){
+      linkSession=null;sshJob=null;box.close();
+      window.dispatchEvent(new Event("server-connected"));return;
+    }
     if(result.ticket){
       linkSession=null;
       sshJob=null;
@@ -788,7 +794,7 @@ window.addEventListener("pagehide",clearSecrets);
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
 init().then(async()=>{
   await refresh();
-  if(config.updateLink||sessionStorage.updateResult){$("openUpdate").click();return}
+  if(config.updateLink||(sessionStorage.updateResult&&!config.plan)){$("openUpdate").click();return}
   window.dispatchEvent(new Event("alex-ready"));
   if(state.active)apply(state.settings);
   else if(state.cloud&&state.choice){
@@ -809,186 +815,325 @@ init().then(async()=>{
 });
 
 
-// The local WebView uses a native EXE installer. A server page never controls the desktop.
+// Only the trusted local view can stage or activate a desktop update.
 ;(()=>{
-  const dialog=$("updates"),progress=$("updateProgress"),next=$("updateNext"),later=$("updateLater");
-  const tabs=[...$("updateTabs").children],bridge=window.chrome?.webview;
-  let phase,action,mode,serial=0;
-  const native=()=>mode==="local"&&bridge&&!config?.remote;
-  const disable=locked=>{
-    for(const b of tabs)b.disabled=locked;
-    $("updateClose").disabled=locked;
-    later.hidden=locked;
-  };
-  function show({phase:step,current,version,notes,size,percent,message,hint,label,run}){
-    phase=step;
-    const busy=step==="checking"||step==="downloading",locked=step==="installing";
-    const info={
-      checking:"正在检查更新…",current:"已是当前通道的最新版本",
-      available:"发现新版本 "+version+" · "+(size/1048576).toFixed(1)+" MB",
-      downloading:percent===100?"正在验证更新文件…":"正在下载 "+version+" · "+percent+"%",
-      ready:"版本 "+version+" 已通过验证",installing:"正在重启 Alex…"
+  const dialog=$("updates"),next=$("updateNext"),later=$("updateLater"),progress=$("updateProgress");
+  const bridge=window.chrome?.webview,server=$("updateServer");
+  const desktop=()=>bridge&&!config.remote&&!config.sourceUpdates;
+  let initialized=false,started=false,auto=false,waiting=false,pending,run,seq=0,locked=false,accepted,resuming;
+  const label=()=>config.remote?"自建服务器":desktop()?"桌面客户端":"本机程序";
+  const current=()=>label()+"  "+config.version+(state.cloud?"\nCloudflare  "+(state.deployment?.target||"正在核对"):config.pairedServer?"\n自建服务器 · SSH 已授权":!config.remote&&(state.saved||state.active)?"\n本机机器人":"");
+  function renderNotes(offer){
+    const box=$("updateNotes"),history=config.releaseNotes||[];
+    const current=history.find(entry=>entry.version===config.version);
+    const older=history.filter(entry=>rank(entry.version)<rank(config.version));
+    const node=(tag,text)=>{
+      const el=document.createElement(tag);
+      if(text)el.textContent=text;
+      return el;
     };
-    $("updateTitle").textContent=mode==="cloud"?"Cloudflare 更新":mode==="server"?"自有服务器更新":native()?"桌面版更新":"本机更新";
-    $("updateCurrent").textContent=current?"当前版本 "+current+" · "+(current.includes("-rc.")?"测试通道":"稳定通道"):"Alex Community · "+(config?.version||"");
-    $("updateStatus").textContent=message||info[step];
-    $("updateNotes").hidden=!notes||step==="error";
-    $("updateNotes").textContent=notes||"";
-    progress.hidden=!busy&&!locked;
-    if(step==="downloading"&&percent<100)progress.value=percent;
+    function entry(parent,label,{version,date,items}){
+      const line=node("div");
+      line.append(node("strong",label+version));
+      if(date)line.append(node("time",date));
+      const list=node("ul");
+      for(const item of items)list.append(node("li",item));
+      parent.append(line,list);
+    }
+    box.replaceChildren();
+    if(offer){
+      const items=(offer.notes||"").split(/\r?\n/).map(s=>s.trim().replace(/^[-•*]\s+/,"")).filter(Boolean);
+      entry(box,"新版 ",{version:offer.version,items:items.length?items:["此版本未附更新说明。"]});
+    }else if(current)entry(box,"当前版本 ",current);
+    const more=node("details");
+    const label=offer?"查看当前及历史版本":"查看历史版本";
+    const toggle=node("summary",label);
+    more.ontoggle=()=>{toggle.textContent=more.open?"收起版本记录":label};
+    more.append(toggle);
+    if(offer&&current)entry(more,"当前版本 ",current);
+    for(const old of older)entry(more,"",old);
+    if(more.childElementCount>1)box.append(more);
+    box.scrollTop=0;
+  }
+  function show(message,{detail,hint,button,action,working=false,lock=false,percent}={}){
+    locked=lock;
+    $("updateLogin").hidden=true;
+    $("updateTitle").textContent="检查更新";
+    $("updateCurrent").textContent=detail||current();
+    $("updateStatus").textContent=message;
+    $("updateHint").textContent=hint||"";
+    if(!$("updateNotes").childElementCount)renderNotes();
+    progress.hidden=!working&&!lock;
+    if(percent!=null)progress.value=percent;
     else progress.removeAttribute("value");
-    $("updateHint").textContent=hint||(step==="ready"?
-      (state.active&&!state.persist?"你正在临时运行。重启会清除本次绑定、聊天和任务。":"重启会停止本机收信，清除临时数据及未保存的输入。")+"常驻数据会保留，重启后可在首页恢复运行。":
-      mode==="cloud"?"先将本机程序更新到目标版本，再确认升级原来的 Worker。":
-      mode==="server"?"更新在服务器上执行，管理连接仅通过 SSH 隧道访问。":
-      "本机更新后，可在这里继续升级 Cloudflare 或连接自有服务器。");
-    action=run||(()=>choose(mode));
-    if(native()&&step==="available")action=()=>send("download");
-    if(native()&&step==="ready")action=()=>send("install");
-    next.textContent=label||(step==="available"?"下载更新":step==="ready"?"重启并更新":"重新检查");
-    next.hidden=busy||locked||step==="current"||label===false;
-    next.disabled=false;
-    later.textContent=step==="downloading"?"取消下载":step==="checking"?"取消":step==="current"?"完成":"稍后再说";
-    disable(locked);
+    run=action;
+    next.hidden=!action;next.disabled=false;next.textContent=button||"重新检查";
+    later.hidden=lock;later.textContent=working?"取消":action?"稍后再说":"完成";
+    $("updateClose").disabled=lock;
+    server.hidden=!!(working||lock||config.remote||state.cloud||state.active||state.saved);
+    server.textContent=config.pairedServer?"断开服务器":"连接已有自建服务器";
   }
-  function send(which){
-    next.disabled=true;
-    bridge.postMessage("update:"+which);
+  function fail(e,prefix=""){
+    accepted=null;
+    show(prefix+e.message,{action:open,hint:"重新检查会核对实际版本，已完成的部分不会重复安装。"});
   }
-  // The native shell signals once per process, after it can accept messages.
-  // Do not interrupt login, scans or edits. A manual check takes precedence.
-  let started=false,initialized=false,requested=false,background=false,pending;
-  let sourceRequest;
-  const checkSource=()=>sourceRequest??=api("updates",{op:"check"}).finally(()=>{sourceRequest=null});
-  function launchCheck(){
-    if(initialized&&config.sourceUpdates&&!requested){
-      requested=true;
-      checkSource().then(result=>{
-        if(!serial&&result.version)queueOffer(result);
-      }).catch(()=>{});
-      return;
+  function showProgress(message,lock=true){show(message,{lock,working:true,hint:"正在核对版本和部署目标，请保持连接。"})}
+  function send(op){bridge.postMessage("update:"+op)}
+  function rank(v){
+    const m=/^(\d{1,5})\.(\d{1,5})\.(\d{1,5})(?:-rc\.(\d{1,5}))?$/.exec(v);
+    if(!m)return -1n;
+    return [m[1],m[2],m[3],m[4]||100000].reduce((a,b)=>a*100001n+BigInt(b),0n);
+  }
+  const canUpgrade=(v,target)=>!v||rank(v)>=0n&&rank(v)<rank(target)&&(v.includes("-rc.")||!target.includes("-rc."));
+  const cloudOps=()=>["cloudVersion","cloudUpgrade"];
+  const cloudRead=()=>control(cloudOps()[0]);
+  async function deploy(plan){
+    showProgress("正在核对 Cloudflare 部署…");
+    if(!state.cloud||!plan.snapshot||!!state.deployment?.legacy!==plan.legacy||state.deployment?.target!==plan.target)throw Error(messages.cloudChanged);
+    let tools=await control("cloudInstall");
+    while(["checking","installing"].includes(tools.phase)){
+      if(tools.phase==="installing")showProgress("正在准备 Cloudflare 部署工具…");
+      await new Promise(resolve=>setTimeout(resolve,600));
+      tools=await control("cloudProgress");
     }
-    if(!bridge||!initialized||!started||requested||config.remote)return;
-    requested=background=true;
-    bridge.postMessage("update:check");
+    if(tools.phase!=="ready")throw Error(messages[tools.reason]||messages.wrangler);
+    const live=await cloudRead();
+    if(live.target!==plan.target||live.snapshot!==plan.snapshot||live.build!==plan.version||live.blocked)throw Error(messages.cloudChanged);
+    if(live.current===plan.version)return;
+    if(live.revision!==plan.revision||live.current!==plan.current||plan.legacy&&!live.ticket||Date.now()>plan.until)throw Error(messages.cloudChanged);
+    showProgress("正在升级并核对 Cloudflare 生产版本…");
+    const result=await control(cloudOps()[1],{
+      confirm:plan.target,revision:plan.revision,build:plan.version,snapshot:plan.snapshot,ticket:live.ticket
+    });
+    if(result.current!==plan.version||result.target!==plan.target)throw Error(messages.cloudVerify);
   }
-  function queueOffer(result){
-    pending=result;
-    present();
-    if(pending){
-      const retry=setInterval(()=>{present();if(!pending)clearInterval(retry)},750);
+  async function finish(plan){
+    delete sessionStorage.updateResult;
+    const prior=plan.version===config.version?label()+" "+config.version+" 已就绪。":"";
+    try{
+      if(plan.version!==config.version||!Number.isFinite(plan.until)||plan.until<Date.now()||plan.until>Date.now()+900000)throw Error(messages.cloudChanged);
+      if(plan.cloud)await deploy(plan);
+      if(plan.resume&&!state.running){
+        if(!state.saved||state.active)throw Error(messages.changed);
+        render(await control("resume"));
+        if(!state.running)throw Error("未恢复本机收信。");
+      }
+      show(plan.cloud?"客户端与 Cloudflare 已更新，生产版本核对通过":plan.server?"客户端与自建服务器版本已核对":"更新成功，已重新连接",
+        {detail:current(),hint:plan.resume?"本机收信已恢复。":"当前版本 "+plan.version});
+    }catch(e){fail(e,prior)}
+  }
+  async function apply(plan){
+    if(Date.now()>plan.until)throw Error("确认已过期，请重新检查。");
+    if(plan.serverUpgrade){
+      showProgress("正在更新自建服务器，完成后自动继续…");
+      const done=await api("server-update",{op:"install",confirm:plan.version});
+      if(done.current!==plan.version)throw Error(messages.serverMismatch);
+      config.pairedServer=false;
+      plan.serverDone=true;
+    }
+    if(!plan.install)return finish(plan);
+    if(Date.now()>plan.until)throw Error("确认已过期，请重新检查。");
+    showProgress("正在重启并切换到已验证的版本…");
+    if(desktop()){accepted=plan;send("install:"+JSON.stringify(plan));return}
+    const done=await api("updates",{op:"install",confirm:plan.version,consent:true,plan});
+    if(!/^[a-f0-9]{64}$/.test(done.ticket))throw Error(messages.releaseInvalid);
+    sessionStorage.updateResult=done.rollback?"rollback":plan.version;
+    location.replace("/#"+done.ticket);
+    location.reload();
+  }
+  async function commit(plan){
+    accepted=plan;
+    try{
+      showProgress("正在核对更新范围…");
+      const fresh=await control("status");
+      if(fresh.active&&!fresh.persist)throw Error(messages.releaseTemporary);
+      if(!!fresh.cloud!==!!plan.hasCloud||fresh.runId!==plan.runId||!!fresh.running!==plan.running)throw Error(messages.changed);
+      if(plan.hasCloud&&fresh.deployment?.target!==plan.target)throw Error(messages.cloudChanged);
+      if(desktop()&&plan.install&&!plan.cached){
+        show("正在下载并验证客户端…",{working:true});
+        send("download");
+      }else await apply(plan);
+    }catch(e){fail(e,plan.serverDone?"服务器已更新。":"")}
+  }
+  function authorize(){
+    showProgress("正在读取本机 GitHub 登录…",false);
+    send("authorize");
+  }
+  async function review(result,id){
+    const install=["available","ready"].includes(result.phase);
+    const version=install?result.version:config.version;
+    const plan={version,install,running:!!state.running,cached:result.phase==="ready",hasCloud:!!state.cloud,runId:state.runId,
+      resume:!!(desktop()&&state.running&&state.persist&&install),until:Date.now()+900000};
+    if(install&&!canUpgrade(config.version,version))throw Error(messages.releaseInvalid);
+    if(install)renderNotes(result);
+    let detail=label()+"  "+config.version+(install?" → "+version:"");
+    let hint=result.phase==="error"?result.message:"";
+    if(!config.remote&&(state.active||state.saved))detail+="\n本机机器人 · 随客户端更新";
+    if(state.cloud){
+      showProgress("正在读取 Cloudflare 生产版本…",false);
+      const live=await cloudRead();
+      if(id!==seq)return;
+      if(!live.target||live.target!==state.deployment?.target||!live.snapshot||!live.revision||live.build!==config.version)throw Error(messages.cloudChanged);
+      const cloud=live.current!==version&&canUpgrade(live.current,version);
+      Object.assign(plan,{target:live.target,revision:live.revision,current:live.current,snapshot:live.snapshot,legacy:!!state.deployment.legacy,cloud});
+      detail+="\nCloudflare  "+live.target+"\n"+(live.current||"未标记版本")+(cloud?" → "+version:live.current===version?" · 已同步":" · 保留现有版本");
+      if(cloud)hint+=(hint?"\n":"")+(install?"程序将自动重启并继续升级":"使用当前客户端内置代码升级")+"此 Worker。保留配置、绑定和数据，收信可能短暂停顿。";
+      else if(live.current!==version)hint+=" 不降级，也不会把稳定版切换到测试版。";
+    }else if(config.pairedServer){
+      showProgress("正在通过 SSH 核对服务器版本…",false);
+      let remote;
+      try{remote=await api("server-update",{op:"check"})}catch(e){
+        if(id!==seq)return;
+        show("服务器 · "+e.message,{hint:hint||"请检查 SSH 授权和服务器的更新权限。",action:open});
+        $("updateLogin").hidden=!result.authorize;return;
+      }
+      if(id!==seq)return;
+      plan.server=true;
+      if(remote.current!==version&&remote.version!==version){
+        if(result.authorize)return show(result.message,{detail,button:"使用本机 GitHub 登录",action:authorize});
+        throw Error(messages.serverMismatch);
+      }
+      plan.serverUpgrade=remote.current!==version;
+      detail+="\n自建服务器  "+remote.current+(plan.serverUpgrade?" → "+version:" · 已同步");
+      hint+=" 服务器由已授权的 SSH 连接管理。更新期间保持连接，收信可能短暂停顿。";
+    }
+    const change=install||plan.cloud||plan.serverUpgrade;
+    if(change&&state.active&&!state.persist)throw Error(messages.releaseTemporary);
+    if(install&&!plan.cloud)hint+=(hint?"\n":"")+(desktop()?"更新后自动重启，未保存的输入会丢失。":"更新后自动重载。")+(plan.resume?"将恢复本机收信。":"");
+    const both=install&&(plan.cloud||plan.serverUpgrade);
+    if(result.authorize)hint+="\n本机 Git 登录可能拥有更广权限，凭据仅在本次运行中用于读取更新。";
+    const button=both?"一键更新":plan.cloud?"更新 Cloudflare":plan.serverUpgrade?"更新服务器":desktop()?"立即更新":"更新并重载";
+    if(install&&plan.cloud)hint+=" 未保存的输入会丢失。";
+    if(!change&&result.phase==="error"){
+      return show(result.message,{detail,button:result.authorize?"使用本机 GitHub 登录":"重新检查",action:result.authorize?authorize:open,
+        hint:result.authorize?"已有 Git 登录可能拥有更广权限。仅本次运行用于读取更新，不会把凭据传给机器人或服务器。":""});
+    }
+    show(change?(install?"可更新至 "+version:"机器人有可用更新"):result.phase==="error"?result.message:"已是当前通道的最新版本",
+      {detail,button,action:change?()=>commit(plan):null,hint});
+    $("updateLogin").hidden=!result.authorize;
+  }
+
+  async function present(result){
+    const id=seq;
+    try{await review(result,id)}
+    catch(e){
+      if(id!==seq)return;
+      if(state.cloud){
+        show(e.message,{button:"核对部署",hint:"先核对原账号和部署工具，再重试更新。未修改机器人。",
+          action:()=>{dialog.close();channel="wechat";document.querySelector("[data-view=cloud]").click()}});
+        $("updateLogin").hidden=!result.authorize;
+        return;
+      }
+      fail(e);
     }
   }
-  function present(){
-    if(!pending||document.querySelector("dialog[open]")||document.hidden||working||busy)return;
-    const offer=pending;
-    pending=null;
-    mode=config.remote?"server":"local";
-    serial++;
-    $("updateTabs").hidden=!!config.remote;
-    for(const b of tabs)b.setAttribute("aria-pressed",String(b.dataset.update===mode));
-    if(config.sourceUpdates)sourceOffer(offer);
-    else show(offer);
-    dialog.showModal();
-    later.focus();
+  function offer(result){
+    if(!dialog.open)return;
+    if(result.phase==="checking")return;
+    if(result.phase==="downloading"){
+      show("正在下载并验证 "+result.version+" · "+result.percent+"%",{working:true,percent:result.percent});return;
+    }
+    if(result.phase==="installing")return showProgress("正在重启 Alex…");
+    if(accepted){
+      const plan=accepted;accepted=null;
+      if(result.phase==="ready"&&result.version===plan.version&&!plan.cached){
+        plan.cached=true;
+        apply(plan).catch(e=>fail(e,plan.serverDone?"服务器已更新。":""));return;
+      }
+      return fail(Error(result.message||messages.releaseInvalid),plan.serverDone?"服务器已更新。":"");
+    }
+    present(result);
   }
-  window.addEventListener("alex-ready",()=>{initialized=true;launchCheck()},{once:true});
-  document.addEventListener("close",()=>setTimeout(present,0),true);
-  document.addEventListener("visibilitychange",present);
-  bridge?.addEventListener("message",({data})=>{
-    if(data==="desktop-start"){started=true;launchCheck();return}
-    if(data?.kind!=="desktop-update"||config?.remote)return;
-    if(background){
-      if(data.phase==="checking")return;
-      background=false;
-      if(["available","ready"].includes(data.phase)&&data.version){
-        queueOffer(data);
+  function receive(result){
+    waiting=false;
+    if(auto){
+      auto=false;
+      if(["available","ready"].includes(result.phase)){
+        pending=result;
+        const timer=setInterval(()=>{if(!pending)clearInterval(timer);else announce()},600);
+        announce();
       }
       return;
     }
-    if(dialog.open&&native())show(data);
-  });
-  async function guarded(task){
-    const seq=serial;
-    try{await task(seq)}
-    catch(e){if(seq===serial)show({phase:"error",message:e.message})}
+    offer(result);
   }
-  async function cloud(seq){
-    if(!state.cloud)return show({phase:"info",message:"本机还没有 Cloudflare 安装记录",hint:"登录后查找已有机器人，确认连接后即可管理和升级。",label:"查找已有部署",run:()=>{dialog.close();channel="wechat";document.querySelector("[data-view=cloud]").click()}});
-    const go=()=>{dialog.close();channel="wechat";document.querySelector("[data-view=cloud]").click()};
-    let live;
-    try{live=await control("cloudVersion")}
-    catch(e){
-      if(seq===serial)show({phase:"error",message:e.message,label:"管理部署",hint:"可在管理部署中安装工具或重新登录 Cloudflare，然后返回检查更新。",run:go});
+  function announce(){
+    if(!pending||document.querySelector("dialog[open]")||document.hidden||working||busy)return;
+    const result=pending;pending=null;
+    dialog.showModal();offer(result);
+  }
+  function check(){
+    if(waiting)return;
+    waiting=true;
+    const id=seq;
+    if(desktop())return send("check");
+    api("updates",{op:"check"}).then(result=>{
+      if(seq===id)receive({...result,phase:result.version?"available":"current"});
+    }).catch(e=>{if(seq===id)receive({phase:"error",message:e.message})});
+  }
+  function open(){
+    if(!config||locked)return;
+    auto=false;pending=null;accepted=null;
+    renderNotes();
+    if(!dialog.open)dialog.showModal();
+    const previous=sessionStorage.updateResult;
+    if(previous){
+      delete sessionStorage.updateResult;
+      return show(previous===config.version?"更新成功，已重新连接":"未能启用新版，已恢复原版本");
+    }
+    if(config.remote&&bridge&&config.canReturn){
+      showProgress("正在返回客户端检查两端版本…",false);
+      bridge.postMessage("return-for-updates");
+      const id=seq;
+      setTimeout(()=>{if(id===seq&&dialog.open)show("连接已过期，请从本机重新连接服务器。")},7000);
       return;
     }
-    if(seq!==serial)return;
-    const hint="目标 Worker · "+live.target;
-    if(live.current===live.build)return show({phase:"current",current:live.current,message:"Worker 已与本机版本一致",hint:hint+"。可在本机选项检查是否有新版本。"});
-    if(live.blocked)return show({phase:"info",current:live.current,message:"请先更新本机程序",hint:hint+"。请使用相同或更新的发行通道。",label:false});
-    show({phase:"info",current:live.current,message:(live.current||"未标记版本")+" → "+live.build,notes:hint,
-      hint:"将用本机版本重新部署此 Worker，沿用原来的域名、配置、密钥和聊天数据。收信可能短暂停顿。",label:"确认升级 Worker",run:async()=>{
-        show({phase:"installing",message:"正在升级并核对生产版本…",hint});
-        const result=await control("cloudUpgrade",{confirm:live.target,revision:live.revision,build:live.build});
-        show({phase:"current",current:result.current,message:"Worker 已升级，生产版本核对通过",hint});
-      }});
+    if(working||busy)return fail(Error(messages.updateBusy));
+    showProgress("正在检查更新…",false);
+    check();
   }
-  async function source(seq){
-    const result=await checkSource();
-    if(seq!==serial)return;
-    sourceOffer(result);
-  }
-  function sourceOffer(result){
-    if(!result.version)return show({...result,phase:"current"});
-    const hint="将下载并校验源码、安装依赖并重载服务。收信会短暂停顿，保留常驻资料和绑定。";
-    show({...result,phase:"available",hint,label:"更新并重载",run:async()=>{
-      show({phase:"installing",message:"正在校验更新、安装依赖并重载…",hint:"请保持管理连接，可能需要几分钟。"});
-      const done=await api("updates",{op:"install",confirm:result.version,consent:true});
-      if(!/^[a-f0-9]{64}$/.test(done.ticket))throw Error(messages.releaseInvalid);
-      sessionStorage.updateResult=done.rollback?"rollback":result.version;
-      location.replace("/#"+done.ticket);
-      location.reload();
-    }});
-  }
-  function choose(value){
-    requested=true;
-    pending=null;
-    const reuse=background&&value==="local"&&!working;
-    if((background&&!reuse)||(native()&&mode!==value))send("cancel");
-    background=false;
-    mode=value;
-    serial++;
-    for(const b of tabs)b.setAttribute("aria-pressed",String(b.dataset.update===value));
-    const current=config?.version;
-    if(working)return show({phase:"error",message:messages.updateBusy});
-    const result=sessionStorage.updateResult;
-    if(result){
-      delete sessionStorage.updateResult;
-      return show({phase:"current",current,message:result===current?"更新成功，已重新连接":"未能启用新版，已恢复原版本"});
+  function launch(){
+    if(!initialized||seq||dialog.open)return;
+    if(config.plan||resuming){
+      const plan=config.plan||resuming;
+      resuming=config.plan=null;
+      seq++;dialog.showModal();finish(plan);return;
     }
-    if(value==="server"&&!config?.remote)return show({phase:"info",message:"通过 SSH 管理已安装的 Alex",
-      hint:"连接后由服务器检查并安装更新。首次使用需服务器支持在线更新，旧版请先升级到 RC.15。",label:"连接服务器",run:()=>{
-        dialog.close();updateLink=true;channel="update";hostPage(1);
-      }});
-    show({phase:"checking",current});
-    if(native()){if(!reuse)send("check")}
-    else guarded(value==="cloud"?cloud:source);
+    if(config.pairedServer){if(!waiting)open();return}
+    if((config.sourceUpdates||started&&desktop())&&!auto&&!waiting&&!pending){
+      if(config.remote&&bridge&&config.canReturn)return;
+      auto=true;check();
+    }
   }
-  for(const b of tabs)b.onclick=()=>choose(b.dataset.update);
-  $("workerUpdate").onclick=()=>{
-    $("updateTabs").hidden=false;
-    dialog.showModal();
-    choose("cloud");
+  bridge?.addEventListener("message",({data})=>{
+    if(data==="desktop-start"){if(!started){started=true;launch()}return}
+    if(data?.kind==="update-resume"&&!config?.remote){
+      try{resuming=JSON.parse(data.plan);launch()}catch{}
+      return;
+    }
+    if(data?.kind==="desktop-update"&&config&&!config.remote){
+      if(data.phase==="checking")return;
+      if(data.phase==="error"&&accepted?.serverDone)config.pairedServer=false;
+      receive(data);
+    }
+  });
+  window.addEventListener("alex-ready",()=>{initialized=true;launch()},{once:true});
+  window.addEventListener("server-connected",()=>{config.pairedServer=true;open()});
+  document.addEventListener("close",()=>setTimeout(announce,0),true);
+  document.addEventListener("visibilitychange",announce);
+  $("workerUpdate").onclick=$("openUpdate").onclick=open;
+  $("updateLogin").onclick=authorize;
+  server.onclick=async()=>{
+    if(config.pairedServer){
+      await api("server-update",{op:"disconnect"}).catch(()=>{});
+      config.pairedServer=false;open();return;
+    }
+    dialog.close();updateLink=true;channel="update";hostPage(1);
   };
-  $("openUpdate").onclick=()=>{
-    $("updateTabs").hidden=!!config?.remote;
-    dialog.showModal();
-    choose(config?.remote?"server":"local");
-  };
-  dialog.oncancel=e=>{if(phase==="installing")e.preventDefault()};
-  dialog.onclose=()=>{serial++;if(native())send("cancel");mode=null};
-  $("updateClose").onclick=later.onclick=()=>dialog.close();
-  next.onclick=()=>guarded(action);
+  dialog.oncancel=e=>{if(locked)e.preventDefault()};
+  dialog.onclose=()=>{seq++;accepted=pending=null;waiting=auto=false;if(desktop())send("cancel")};
+  $("updateClose").onclick=later.onclick=()=>{if(!locked)dialog.close()};
+  next.onclick=()=>{if(!run||locked||next.disabled)return;next.disabled=true;run()};
 })();
 
 // Keep only a timestamp and counts on the running bot's home screen. Never send results to a chat.
@@ -1007,7 +1152,7 @@ let showSetupChecks;
     audio:"一秒合成提示音",vision:"一张纯色方块图",pdf:"一页仅含一个英文单词的测试 PDF"};
   const passed={chat:"收到有效文字回复。",vision:"正确识别了图片颜色。",audio:"正确识别了提示音数量。口语评价仍需用英语录音体验。",
     pdf:"正确提取了样例单词。",image:"已返回可识别的图片格式。",speech:"MP3 已解码并转成语音气泡格式。"};
-  const modes={unsupported:"需修改",missing:"未配置",unknown:"需核对",test:"待实测",remote:"待云端验证",passed:"实测通过",failed:"实测失败",uncertain:"结果待确认"};
+  const modes={unsupported:"需修改",missing:"未配置",disabled:"已关闭",unknown:"需核对",test:"待实测",remote:"待云端验证",passed:"实测通过",failed:"实测失败",uncertain:"结果待确认"};
   const channelNames={pair:"等待配对",missing:"未接入",stopped:"已停收",retry:"正在重试",polling:"正在收信",online:"已连接",connecting:"连接中"};
   const missing={speech:"填写支持语音合成的朗读模型或独立服务。听懂录音和生成语音需要分别验证。",
     image:"填写支持图片生成的模型或独立服务。看图通过也需单独验证生图。",
@@ -1057,7 +1202,9 @@ let showSetupChecks;
   function describe(r){
     if(r.mode==="unsupported")return "内置 Workers AI 仅支持 "+(r.key==="speech"?"@cf/deepgram/aura-2-en":"@cf/black-forest-labs/flux-1-schnell")+"。";
     if(r.mode==="missing")return report.plan&&r.key!=="chat"?"当前账号接入需要另配独立服务。":missing[r.key]||"请先配置模型。";
-    if(r.mode==="unknown")return "检出独立服务凭据项，可能已停用。请核对部署设置，并在已绑定的私聊里试用。";
+    if(r.mode==="disabled")return "当前部署已关闭此功能。";
+    if(r.mode==="unknown")return "云端有未公开的模型或服务配置，无法确认启用状态。请核对部署设置。";
+    if(r.defaultModel)return ["Workers AI 默认模型",r.key==="speech"?"Aura 2":"FLUX.1 Schnell",r.model,r.voice].filter(Boolean).join(" · ");
     return [report.candidates?.includes(r.key)?"尝试复用主模型":r.independent?"独立服务":"",r.host,r.model,r.voice].filter(Boolean).join(" · ");
   }
   function feature(r){

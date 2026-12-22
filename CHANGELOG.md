@@ -1,5 +1,25 @@
 # Candidate changelog
 
+## 0.6.3-rc.26 · 2026-12-22
+
+- Check GitHub first and fall back to Cloudflare for both Windows and source updates. Validate the signed release and file hashes before installation. This build includes the offline changelog and Cloudflare media detection fixes.
+
+## 0.6.3-rc.24 · 2026-12-22
+
+- View signed release notes before installing an update. The desktop and server consoles also include recent version history, available even when the update service is offline.
+
+## 0.6.3-rc.23 · 2026-12-22
+
+- Linked Cloudflare deployments now show the default Workers AI speech and image models when the AI binding is present and no override exists. Disabled and hidden settings are handled separately. Checking configuration does not generate media.
+
+## 0.6.3-rc.22 · 2026-12-21
+
+- Windows now declares its .NET Framework target so update checks can use system TLS. If an older client cannot connect, exit via the tray and open the new EXE once.
+
+## 0.6.3-rc.21 · 2026-12-21
+
+- Check the connected deployment and client together. Confirm once to update a linked Worker or paired server, with version checks and separate failure reporting.
+
 ## 0.6.3-rc.20 · 2026-12-21
 
 - Update checks and signed packages now use the renamed community repository. Older clients require a one-time manual upgrade. Existing local settings and data directories stay in place.
@@ -121,4 +141,4 @@
 - Separates initial pairing, guarded upgrades, provider changes and fresh installations. QQ uses manual app credentials.
 - Adds offline CLI and privacy tests, local Worker simulations, setup guides and a dependency inventory.
 
-Release candidate only. Live deployment, platform delivery and hosted CI have yet to be verified.
+Release candidate only. Verify live platform delivery separately.

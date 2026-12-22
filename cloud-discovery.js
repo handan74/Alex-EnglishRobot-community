@@ -34,9 +34,12 @@ async function names(run,account){
 
 export function diagnostics(bindings){
   const names=bindings.filter(b=>b.type==="secret_text").map(b=>b.name);
+  // A hidden override can also mean "disabled". Never infer a default from it.
+  const hiddenModels=bindings.filter(b=>b.type!=="plain_text"&&
+    ["TTS_MODEL","IMAGE_MODEL","MEDIA_SERVICES"].includes(b.name)).map(b=>b.name);
   const vars=Object.fromEntries(bindings.filter(b=>b.type==="plain_text"&&
     ["AUDIO_MODEL","PDF_MODEL","VISION_MODEL","TTS_MODEL","IMAGE_MODEL","TTS_VOICE"].includes(b.name)).map(b=>[b.name,b.text]));
-  return {vars,qq:names.includes("QQ_CONFIG"),web:bindings.some(b=>b.name==="PROFILE_ORIGIN"&&!!b.text),
+  return {vars,hiddenModels,qq:names.includes("QQ_CONFIG"),web:bindings.some(b=>b.name==="PROFILE_ORIGIN"&&!!b.text),
     settings:{workersAI:bindings.some(b=>b.type==="ai"&&b.name==="AI")},
     independent:["audio","vision","speech","image","pdf"].filter(k=>names.includes("SERVICE_"+k.toUpperCase()))};
 }

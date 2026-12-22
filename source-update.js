@@ -7,7 +7,7 @@ import {pathToFileURL} from "node:url";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {npmCommand} from "./cloud-tools.js";
-import {version,repo,key,personal} from "./release-info.js";
+import {version,repo,key,personal,mirror} from "./release-info.js";
 
 const fail=reason=>{throw Object.assign(Error("Update unavailable"),{reason})};
 const hash=data=>createHash("sha256").update(data).digest("hex").toUpperCase();
@@ -23,6 +23,12 @@ if(personal&&process.env.ALEX_PERSONAL_GITHUB_TOKEN){
   Object.defineProperty(process,tokenSlot,{value:process.env.ALEX_PERSONAL_GITHUB_TOKEN,configurable:true});
 }
 delete process.env.ALEX_PERSONAL_GITHUB_TOKEN;
+const readSlot=Symbol.for("alex.personal.update.read");
+if(personal&&/^[a-f0-9]{64}$/.test(process.env.ALEX_PERSONAL_UPDATE_TOKEN||"")){
+  Object.defineProperty(process,readSlot,{value:process.env.ALEX_PERSONAL_UPDATE_TOKEN,configurable:true});
+}
+delete process.env.ALEX_PERSONAL_UPDATE_TOKEN;
+const useMirror=()=>!personal||!!process[readSlot];
 const privateAssets=api.split("?")[0]+"/assets/";
 function address(list,v,name){
   if(!personal)return base+v+"/"+name;
@@ -41,6 +47,8 @@ const newer=(a,b)=>rank(b)>rank(a)&&(a.includes("-rc.")||!b.includes("-rc."));
 async function bytes(url,limit,signal){
   for(let i=0;i<5;i++){
     const headers={"user-agent":"Alex-Community/"+version};
+    const primary=url.startsWith(mirror);
+    if(primary&&personal)headers.Authorization="Bearer "+process[readSlot];
     if(personal&&i===0&&(url===api||url.startsWith(privateAssets))){
       const token=process[tokenSlot];
       if(!token||!/^[A-Za-z0-9_.-]+$/.test(token))fail("releaseAuth");
@@ -48,6 +56,10 @@ async function bytes(url,limit,signal){
       headers.Accept=url===api?"application/vnd.github+json":"application/octet-stream";
     }
     const response=await fetch(url,{redirect:"manual",signal,headers});
+    if(primary&&response.status!==200){
+      await response.body?.cancel();
+      fail("releaseNetwork");
+    }
     if(personal&&[401,403,404].includes(response.status))fail("releaseAuth");
     if(response.status===404)fail("releaseMissing");
     if([403,429].includes(response.status))fail("releaseLimit");
@@ -81,7 +93,35 @@ export function verifyRelease(envelope,publicKey=pin){
     return info;
   }catch{fail("releaseInvalid")}
 }
+function timeout(signal,ms){
+  const deadline=AbortSignal.timeout(ms);
+  return signal?AbortSignal.any([signal,deadline]):deadline;
+}
+async function preferGitHub(signal,ms,github,fallback){
+  if(!useMirror())return github(signal);
+  try{return await github(timeout(signal,ms))}
+  catch(e){
+    signal?.throwIfAborted();
+    if(e.reason==="releaseInvalid"||(!e.reason&&!(e instanceof TypeError)&&!["TimeoutError","AbortError"].includes(e.name)))throw e;
+    try{return await fallback(signal)}
+    catch(other){
+      signal?.throwIfAborted();
+      if(other.reason==="releaseInvalid")throw other;
+      throw e;
+    }
+  }
+}
 export async function latest(current,signal){
+  return preferGitHub(signal,9000,s=>gitLatest(current,s),async s=>{
+    const path=current.includes("-rc.")?"latest.json":"stable.json";
+    const envelope=(await bytes(mirror+path,48000,s)).toString("utf8");
+    const info=verifyRelease(envelope);
+    if(newer(current,info.version))return {info,envelope,mirrored:true};
+    if(info.version===current)return null;
+    fail("releaseNetwork");
+  });
+}
+async function gitLatest(current,signal){
   const list=JSON.parse(await bytes(api,2097152,signal));
   let v,incomplete=false;
   for(const r of list){
@@ -92,7 +132,7 @@ export async function latest(current,signal){
     if(!names.includes(asset)||!names.includes(zip(name))){incomplete=true;continue}
     if(!v||rank(name)>rank(v))v=name;
   }
-  if(!v){if(incomplete)fail("releaseMissing");return null}
+  if(!v){if(incomplete||!list.some(r=>!r.draft&&r.assets?.some(a=>a.name===asset&&a.state==="uploaded")))fail("releaseMissing");return null}
   const envelope=await bytes(address(list,v,asset),48000,signal);
   const info=verifyRelease(envelope);
   if(info.version!==v)fail("releaseInvalid");
@@ -142,9 +182,12 @@ async function install(dir){
 export async function stage(root,offer,signal){
   const info=verifyRelease(offer.envelope);
   if(!newer(version,info.version))fail("releaseInvalid");
-  const url=personal?offer.source:base+info.version+"/"+zip(info.version);
-  if(personal&&(!url?.startsWith(privateAssets)||!/^\d+$/.test(url.slice(privateAssets.length))))fail("releaseInvalid");
-  const data=await bytes(url,info.sourceSize,signal);
+  const file=zip(info.version);
+  const data=await preferGitHub(signal,30000,async s=>{
+    const url=personal?(offer.source??address(JSON.parse(await bytes(api,2097152,s)),info.version,file)):base+info.version+"/"+file;
+    if(personal&&(!url?.startsWith(privateAssets)||!/^\d+$/.test(url.slice(privateAssets.length))))fail("releaseInvalid");
+    return bytes(url,info.sourceSize,s);
+  },s=>bytes(mirror+"v"+info.version+"/"+file,info.sourceSize,s));
   const files=unpack(data,info);
   const parent=await folder(root,true);
   const dir=await mkdtemp(join(parent,"build-"));

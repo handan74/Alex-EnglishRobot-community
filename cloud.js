@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import {discovery} from "./cloud-discovery.js";
 import {cloudTools} from "./cloud-tools.js";
 import {accounts,checkedTarget,deploy,run} from "./installer.js";
@@ -36,6 +37,8 @@ export function cloudControl(root,code=root){
     if(!exists(folder)?.isDirectory()||!exists(file).isFile()||exists(file).size>2048)fail("storage");
     return JSON.parse(readFileSync(file,"utf8"));
   }
+  const snapshot=()=>createHash("sha256").update(readFileSync(file)).update("\0")
+    .update(!record().linked?readFileSync(settings):"").digest("hex");
   let plan;
   function check(){
     if(tools.busy)fail("toolBusy");
@@ -88,7 +91,11 @@ export function cloudControl(root,code=root){
           return {...live,linked:true,qq:report.qq};
         }
         const ref=record();
-        if(ref?.linked)return await finder.manage(ref,data);
+        if(data.op==="cloudUpgrade"&&data.snapshot&&snapshot()!==data.snapshot)fail("cloudChanged");
+        if(ref?.linked){
+          const result=await finder.manage(ref,data);
+          return data.op==="cloudVersion"?{...result,snapshot:snapshot()}:result;
+        }
         if(["cloudLogin","cloudList","cloudInspect"].includes(data.op)){
           const recovered=data.op==="cloudInspect"?false:await recover();
           if(data.op==="cloudInspect"&&!exists(file))fail("missing");
@@ -104,7 +111,7 @@ export function cloudControl(root,code=root){
         if(data.op==="cloudVersion"||data.op==="cloudUpgrade"){
           const {target}=await checkedTarget(file);
           const live=await production(target);
-          if(data.op==="cloudVersion")return live;
+          if(data.op==="cloudVersion")return {...live,snapshot:snapshot()};
           if(data.confirm!==target.name||data.build!==version||data.revision!==live.revision||
             rank(live.current)>=rank(version)||live.current&&!live.current.includes("-rc.")&&version.includes("-rc."))fail("cloudChanged");
           const config=makeConfig(JSON.parse(readFileSync(settings,"utf8")));

@@ -1,0 +1,202 @@
+/* The shell stays still. Only the active form, conversation or dialog can scroll. */
+body {
+  --edge:clamp(10px,calc(3dvh - 9px),24px);
+  --inset:clamp(18px,2.5vw,38px);
+  height:100dvh;
+  display:flex;
+  flex-direction:column;
+  justify-content:safe center;
+  padding-bottom:var(--edge);
+  overflow:clip;
+}
+body:has(#daily:not([hidden])) {justify-content:flex-start}
+#daily {margin-block:0;flex:0 1 auto;scrollbar-width:thin}
+body:has(#daily:not([hidden])) #manager {max-height:36dvh;padding-block:clamp(12px,3dvh,30px)}
+header,.channels,#manager,#blocked,main {margin-block:0;flex:none}
+header {padding-block:clamp(7px,calc(3.5dvh - 15px),20px)}
+.channels,#manager,#blocked {margin-bottom:var(--edge);padding-inline:var(--inset)}
+.channels {padding-block:clamp(10px,calc(4.5dvh - 20px),26px)}
+.channels button {padding-block:clamp(10px,calc(2dvh - 3px),17px);white-space:nowrap}
+#manager,#blocked {
+  padding-block:10px;
+  max-height:20dvh;
+  overflow:auto;
+  scrollbar-width:thin;
+}
+main {
+  flex:1 1 0;
+  min-height:0;
+  max-height:810px;
+  grid-template-rows:minmax(0,1fr);
+  container-type:size;
+  overflow:clip;
+}
+main>section {
+  --gap:clamp(5px,calc(5cqh - 20px),18px);
+  --pad:clamp(6px,calc(2.65cqh - 7.5px),12px);
+  --action:clamp(38px,7.2cqh,54px);
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  padding:clamp(12px,calc(9cqh - 32px),38px) var(--inset);
+  line-height:1.45;
+}
+main>section>*,#form>* {flex:none}
+#partner,#setup {justify-content:flex-start}
+#form {min-height:0;display:flex;flex-direction:column;flex:1}
+#form .trialFields,#partner .partnerFields {
+  flex:1 1 0;
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:var(--scroll) transparent;
+  padding:2px 10px;
+  margin:-2px -10px;
+}
+#trialHint {margin:3px 0 var(--gap)}
+#trialAPI>small {margin-top:3px}
+#trialAPI>small,#consent span {text-wrap:pretty}
+#trialPlan .method {margin:0}
+#trialPlan .method button,#levels button {min-height:0;padding-block:calc(var(--pad) - 2px)}
+main .field {margin:var(--gap) 0 clamp(3px,1cqh,7px)}
+main input:not([type=checkbox],[type=radio]),main select {padding-block:var(--pad)}
+#consent {margin-top:var(--gap)}
+#modelRow {margin:calc(var(--gap) * .6) 0 2px}
+#modelRow button {min-height:28px;padding-block:2px}
+#setup .toolRow {margin-top:calc(var(--gap) * .6)}
+#setup .toolRow button {min-height:32px;padding-block:calc(var(--pad) - 2px)}
+#go,#partner .actions {margin-top:max(9px,var(--gap))}
+#partner .partnerFields {display:flex;flex-direction:column}
+.partnerFields>* {flex:none}
+.partnerFields>.field {margin-top:auto;padding-top:var(--gap)}
+.partnerFields::after {content:"";margin-top:auto}
+#go,#partner .actions button {min-height:var(--action);padding-block:6px}
+#partner .me {min-height:calc(35px + 1.45 * 14px);margin-bottom:0}
+#partner .me img {height:clamp(48px,9cqh,66px);width:auto}
+#looks {gap:calc(var(--gap) * .45)}
+.tone {padding-block:calc(var(--pad) - 1px)}
+#saved:not(:empty),#error:not(:empty) {max-height:15cqh;overflow:auto;scrollbar-width:thin}
+#chat {gap:clamp(6px,1.7cqh,14px);overflow:auto;scrollbar-width:thin}
+#chat #feed {flex:1 1 0;height:auto;min-height:80px}
+#chatError:empty {display:none}
+#chat #connected {max-height:3em;overflow:auto}
+@container (height < 610px) {
+  #setup h2,#partner h2,#chat h2 {font-size:20px}
+  main>section {line-height:1.35}
+  main small,#consent,#trialHint,.me p {font-size:13px}
+  #partner .me {min-height:0;gap:12px}
+  #partner .me img {width:46px;height:46px}
+  main .field {font-size:14px;margin-bottom:3px}
+  #trialPlan .method {padding:3px}
+  #levels button {padding-block:5px}
+  .tone {padding-block:5px}
+  #chat .chatAvatar {width:38px;height:38px}
+}
+@container (height < 700px) {
+  #trialPlan .planLimits {margin:8px 0;padding:10px 13px;line-height:1.4}
+  #trialPlan .planLimits ul {margin:5px 0}
+  #trialPlan .planLimits li+li {margin-top:3px}
+  #trialPlan .planLimits small {padding-top:6px}
+  #trialPlan .planBody .beginLogin {margin:8px 0;min-height:40px;padding-block:7px}
+}
+@container (height < 470px) and (width >= 700px) {
+  #trialAPI {display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;margin-top:6px}
+  #trialAPI>* {grid-column:1/-1}
+  #trialAPI>label.field {grid-column:1;margin:0}
+  #trialAPI>input {grid-column:2}
+  #trialAPI>small {margin:2px 0 4px}
+  #trialAPI input {font-size:14px}
+  #trialAPI>input {padding-inline:10px}
+  #trialAPI #consent {margin-top:2px}
+  #trialAPI #agree {padding:0}
+  #partner .tone {padding-block:3px}
+  #partner .tone span {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 9px}
+}
+@container (height < 445px) and (width >= 700px) {
+  #modelRow {margin-block:0}
+  #setup .toolRow {margin-top:1px}
+  #setup .toolRow button {min-height:28px;padding-block:3px}
+  #trialHint {margin-top:0}
+  #trialAPI input:not([type=checkbox]) {padding-block:4px}
+}
+@container (height < 300px) {
+  #partner,#setup {overflow:auto;scrollbar-width:thin}
+  #form,#form .trialFields,#partner .partnerFields {flex:none;overflow:visible}
+}
+@media (max-height:800px) {
+  .channels h1 {font-size:22px}
+  .channels p {margin-top:2px}
+  .channels button {font-size:16px;padding-block:9px}
+  .channels img {width:26px;height:26px}
+  .channels,main {border-radius:18px}
+  .appearance span {min-height:31px}
+}
+@media (max-height:680px) {
+  header {padding-block:5px}
+  .logo {font-size:20px}
+  .logo svg {width:30px;height:30px}
+  .channels {padding-block:7px}
+  .channels button {padding-block:7px}
+  .channels h1 {font-size:19px}
+  .channels p {font-size:13px}
+  .appearance span {min-height:28px}
+}
+@media (max-width:850px) and (min-width:760px) {
+  header,.channels,main,#manager,#blocked {width:96%}
+  main {grid-template-columns:1fr 1fr}
+  #chat {min-height:0}
+  .channels {display:flex;gap:8px}
+  .channels nav {margin-top:0}
+  .channels button {padding-inline:13px;flex:1 0 auto}
+}
+/* In a narrow window the two panes stack inside the remaining space. */
+@media (max-width:759px) {
+  .channels {padding-block:10px}
+  .channels nav {margin-top:8px}
+  .channels button {padding-block:8px}
+  .channels h1 {font-size:18px}
+  .channels p {font-size:13px;margin-top:2px}
+  main {display:block;overflow:auto;scrollbar-width:thin;max-height:none}
+  #form .trialFields,#partner .partnerFields {flex:none;overflow:visible}
+  #chat {height:100%;min-height:420px}
+}
+@media (max-height:480px) {
+  .channels>div {display:none}
+  .channels nav {flex:1;margin:0}
+  .channels button {flex:1}
+  #manager,#blocked {max-height:16dvh}
+}
+
+/* Only the local Windows host opts in after WebView2 confirms caption support. */
+.desktopFrame header {
+  --gutter:max(4vw,50vw - 620px);
+  width:100%;
+  padding-left:var(--gutter);
+  padding-right:max(var(--gutter),var(--caption-width,154px));
+  app-region:drag;
+  user-select:none;
+}
+.desktopFrame header .appearance {app-region:no-drag}
+.desktopFrame header .logo {white-space:nowrap}
+.desktopFrame dialog[open] {
+  max-height:min(88dvh,100dvh - var(--caption-height,42px) * 2) !important;
+}
+@media (max-width:850px) {
+  .desktopFrame header {--gutter:2vw}
+}
+@media (max-width:759px) {
+  .desktopFrame header {--gutter:max(3vw,50vw - 315px)}
+}
+.desktopFrame.compactFrame .appearance {width:129px;grid-template-columns:repeat(3,1fr)}
+.desktopFrame.compactFrame .appearance span {font-size:0;gap:0}
+.desktopFrame.compactFrame .appearance svg {display:block}
+.desktopFrame.compactFrame .logo {font-size:0;gap:0}
+.desktopFrame.compactFrame .logo small {display:none}
+.desktopFrame.compactFrame #openGuide{padding-inline:2px}
+.desktopFrame.compactFrame #openGuide svg{display:none}
+@media(max-width:415px){
+  .desktopFrame.compactFrame .appearance{width:99px;gap:0;padding:2px}
+  .desktopFrame.compactFrame .logo svg{width:26px}
+  .desktopFrame.compactFrame header{gap:5px}
+}

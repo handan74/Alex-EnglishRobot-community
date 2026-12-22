@@ -14,7 +14,20 @@ export function inspectRoutes(env,cloud){
   return Object.entries(models).map(([key,field])=>{
     if(cloud?.independent.includes(key))return {key,mode:"unknown"};
     const service=env.services?.[key];
-    const model=env[field]||(["audio","vision"].includes(key)?env.MODEL:"");
+    let model=env[field]||(["audio","vision"].includes(key)?env.MODEL:"");
+    let defaultModel=false;
+    // Only a verified deployment can supply implicit Workers AI media routes.
+    // New installations explicitly disable optional media, even with AI bound for PDF.
+    if(cloud?.linked&&(key==="speech"||key==="image")){
+      if(cloud.hiddenModels?.includes(field)||cloud.hiddenModels?.includes("MEDIA_SERVICES"))
+        return {key,mode:"unknown"};
+      if(model==="disabled")return {key,mode:"disabled"};
+      if(!model&&cloud.settings.workersAI){
+        model=key==="speech"?aura:flux;
+        defaultModel=true;
+      }
+      if(model.startsWith("@cf/")&&!cloud.settings.workersAI)return {key,mode:"missing"};
+    }
     const builtin=(!model&&key==="pdf"&&(cloud?.settings.workersAI||env.workersPreview))||
       key==="speech"&&model===aura||key==="image"&&model===flux;
     if(!builtin&&["speech","image"].includes(key)&&model?.startsWith("@cf/"))return {key,mode:"unsupported"};
@@ -22,7 +35,7 @@ export function inspectRoutes(env,cloud){
       return {key,mode:"missing"};
     const host=builtin?"Workers AI":service?new URL(service.API_BASE).host:cloud?"云端聊天服务":
       env.planRequest?"ChatGPT":new URL(env.API_BASE).host;
-    return {key,mode:cloud||builtin?"remote":"test",host,model:builtin&&key==="pdf"?"":model,
+    return {key,mode:cloud||builtin?"remote":"test",host,model:builtin&&key==="pdf"?"":model,defaultModel,
       independent:!!service,voice:key==="speech"?env.TTS_VOICE||"默认音色":undefined};
   });
 }
