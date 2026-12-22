@@ -1,5 +1,10 @@
 # Candidate changelog
 
+## 0.6.3-rc.27 · 2026-12-22
+
+- Open the daily console after setup and move setup to the overflow menu. Manage settings, profile, chat history and memory in the client.
+- Approve one trusted device through the owner's private conversation and revoke it from the client or the phone. Keep separate phone and desktop sessions and existing verification for sensitive actions. Upgrade older Workers to use device trust.
+
 ## 0.6.3-rc.26 · 2026-12-22
 
 - Check GitHub first and fall back to Cloudflare for both Windows and source updates. Validate the signed release and file hashes before installation. This build includes the offline changelog and Cloudflare media detection fixes.

@@ -97,7 +97,7 @@ async function preferences(root,values){
 
 import {ChatGPT} from "./chatgpt.js";
 import {Runtime} from "./console.js";
-import {privatePage} from "./private.js";
+import {privatePage,desktopAccess} from "./private.js";
 
 export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{port=0,remote=false,resume=false,channel,terminal,tunnelPort,sshOptions,switchVersion,code=root}={}){
   const tunnel=remote?null:localTunnel(sshOptions);
@@ -140,7 +140,7 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
     res.setHeader("Cache-Control","no-store");
     res.setHeader("X-Content-Type-Options","nosniff");
     res.setHeader("Referrer-Policy","no-referrer");
-    res.setHeader("Content-Security-Policy","default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader("Content-Security-Policy","default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; img-src data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     const out=(status,body)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(body))};
     if(retired||"http://"+req.headers.host!==origin)return out(403,{});
     if(req.method==="GET"&&req.url.startsWith("/auth/callback?")){
@@ -159,7 +159,7 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
     if(["/profile","/profile/edit","/history"].includes(req.url)||req.url.startsWith("/api/")){
       if(req.method==="POST"&&req.headers.origin!==origin)return out(403,{});
       try{
-        if(await runtime.exclusive(()=>privatePage(req,res,runtime.chat,authorized)))return;
+        if(await runtime.exclusive(()=>privatePage(req,res,runtime.chat,authorized&&req.headers["x-admin"]===admin,runtime.settingsConnection())))return;
         return out(403,{});
       }catch{return out(400,{})}
     }
@@ -178,6 +178,7 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
       if(req.url==="/authorize"){
         if(!ticket||data.ticket!==ticket||Date.now()>=expires)return out(403,{});
         ticket=null;
+        runtime.settingsSession=runtime.approval=null;
         admin=randomBytes(32).toString("hex");
         pairing.clear();
         return out(200,{admin,pairedChannel});
@@ -244,6 +245,17 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
       }
       const {id,choice,text,credentials}=data;
       if(req.url==="/chatgpt")return out(200,await plans.action(data,origin));
+      if(req.url==="/desktop"){
+        try{
+          const value=await runtime.exclusive(async()=>{
+            if(req.headers["x-admin"]!==admin)throw Error("Expired");
+            return desktopAccess(runtime,data);
+          });
+          if(req.headers["x-admin"]!==admin)return out(403,{});
+          return out(200,value);
+        }
+        catch(e){return out(400,{reason:e.reason||"settingsUnavailable"})}
+      }
       if(req.url==="/control"){
         try{return out(200,await runtime.execute(data,provider,settings,()=>sessions.get(data.id)?.model))}
         catch(e){if(e.reason)return out(400,{reason:e.reason});throw e}

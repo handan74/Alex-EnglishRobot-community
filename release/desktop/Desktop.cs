@@ -84,7 +84,7 @@ public sealed partial class Desktop : Form {
     }
     void SaveServer(){
         if(closing||test)return;
-        using(var dialog=new SaveFileDialog{Title="保存干净的服务器源码包",FileName="alex-community-0.6.3-rc.26.zip",Filter="ZIP 文件 (*.zip)|*.zip"}){
+        using(var dialog=new SaveFileDialog{Title="保存干净的服务器源码包",FileName="alex-community-0.6.3-rc.27.zip",Filter="ZIP 文件 (*.zip)|*.zip"}){
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             try{
                 using(Stream data=System.Reflection.Assembly.GetEntryAssembly().GetManifestResourceStream("server.zip"))
@@ -329,7 +329,7 @@ public sealed partial class Desktop : Form {
             await WaitFor(core,"document.getElementById('updates').open && document.getElementById('updateStatus').textContent.includes('最新') && document.getElementById('updateCurrent').textContent.includes('"+UpdateCore.Current+"')","update bridge");
             await core.ExecuteScriptAsync("document.getElementById('updateClose').click()");
             await core.ExecuteScriptAsync("document.getElementById('openGuide').click()");
-            await WaitFor(core,"document.getElementById('guide').open && document.querySelectorAll('#guide .copy-action').length===2 && document.getElementById('guideLines').textContent.includes('/setting')","guide");
+            await WaitFor(core,"document.getElementById('guide').open && document.querySelectorAll('#guide .copy-action').length===1 && document.getElementById('guideLines').textContent.includes('机器人设置')","guide");
             await core.ExecuteScriptAsync("document.getElementById('guideClose').click()");
             await WaitFor(core,"!document.querySelector('dialog[open]')","guide closed");
             await core.ExecuteScriptAsync("document.getElementById('openChecks').click()");
@@ -357,7 +357,7 @@ public sealed partial class Desktop : Form {
             await WaitFor(core,"(()=>{let w=window.open('about:blank','_blank');return !!w && typeof w.location.replace==='function' && w.document.body && w.closed===false})()","authorization handoff");
             using(Stream data=System.Reflection.Assembly.GetEntryAssembly().GetManifestResourceStream("server.zip"))
             using(var hash=System.Security.Cryptography.SHA256.Create()){
-                if(BitConverter.ToString(hash.ComputeHash(data)).Replace("-","")!="EACE53B87FCE500E3B2880378F8BA44ADEE03CBB4428BDFA0365042E532AB6AA")throw new InvalidDataException("Server export");
+                if(BitConverter.ToString(hash.ComputeHash(data)).Replace("-","")!="E1FE75DCC1AFB341BAFE9448A6E34B95A4183426B5EB7B63EF367D94881FF703")throw new InvalidDataException("Server export");
             }
             using(var file=File.Create(Path.Combine(root,"first.png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
             await core.ExecuteScriptAsync("document.getElementById('wechat').click()");

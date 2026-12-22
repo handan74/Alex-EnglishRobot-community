@@ -118,6 +118,7 @@ export class Runtime{
     await this.chat?.journal.queue;
   }
   async close(){
+    this.settingsSession=null;
     this.job=null;
     this.scanner.cancel();
     this.cloud.clear();
@@ -177,6 +178,10 @@ export class Runtime{
     };
     if(wx)schedule("alarm",()=>chat.alarm(),()=>Math.max(200,(this.db.next||Date.now()+3000)-Date.now()));
     schedule("tick",()=>chat.fetch(new Request("https://internal/tick")),()=>minute);
+  }
+  settingsConnection(){
+    const link=this.settingsSession;
+    if(!this.db&&link?.expires>Date.now()&&this.cloud.currentSettings(link.stamp))return link;
   }
   async status(){
     const base={saved:this.saved(),running:!!this.running,cloud:!!info(join(this.dir,"target.json"))};

@@ -343,10 +343,22 @@ a{color:var(--link);text-underline-offset:3px}
 @media(max-width:1050px){.channels nav{gap:9px}.channels nav button{padding-inline:13px;font-size:16px;gap:7px}}
 @media(max-width:540px){.channels nav{gap:6px}.channels nav button{padding-inline:3px;font-size:14px;gap:4px;white-space:nowrap}.channels nav img,#openChecks svg{width:19px;height:19px}}
 @media(max-width:390px){.channels nav button{font-size:13px}#openChecks svg{display:none}}
-#daily{width:min(1240px,92%);margin:0 auto 22px;display:grid;grid-template-columns:1fr 1fr;gap:18px;overflow:auto;min-height:0}
-#daily article{display:flex;flex-direction:column;background:var(--surface);border-radius:20px;padding:clamp(18px,2.5vw,38px);min-width:0}
-#daily article>div{margin-top:auto}#daily h2{font-size:20px}#daily p{margin-bottom:12px}#daily .command-copy{margin:0;max-width:340px}
-#daily .command-copy code{background:transparent;overflow-wrap:anywhere}
+#daily{width:min(1240px,92%);margin:0 auto 22px;overflow:hidden;min-height:0;height:clamp(460px,65dvh,950px);border-radius:20px}
+#workspace{border:0;display:block;width:100%;height:100%}
+#gate{height:100%;overflow:auto;display:grid;place-items:safe center;text-align:center;background:var(--surface);padding:24px;scrollbar-width:thin}
+#gate>div{max-width:520px}#gate h2{font-size:22px;margin:12px 0 6px}
+#gate img{width:72px;height:72px;border-radius:50%;object-fit:cover}
+#gate p{margin:8px auto 18px;line-height:1.65;color:var(--muted)}
+#gate button{min-height:42px}
+#moreActions{inset:auto;position:fixed;padding:6px;border-radius:14px;background:var(--surface);border:1px solid var(--border);box-shadow:0 8px 28px var(--shade);margin:0}
+#moreActions button{display:block;width:100%;text-align:left;background:transparent;color:var(--ink);font-size:14px;padding:10px 16px}
+#moreActions button:hover{background:var(--soft)}
+#manager #more{font-size:18px;letter-spacing:2px;padding:5px 12px;flex:none}
+body:has(#daily:not([hidden])) .channels{padding-block:12px}
+body:has(#daily:not([hidden])) #platformHint{display:none}
+body:has(#daily:not([hidden])) #manager h2{font-size:16px}
+#deviceChallenge .command-copy{flex-wrap:wrap}
+#deviceChallenge code{word-break:break-all}
 #manager h2,#foundBots strong{overflow-wrap:anywhere}
 #foundBots button{width:100%;display:block;text-align:left;margin:12px 0;padding:16px}
 #foundBots small{margin-top:5px;color:inherit;font-weight:400}
@@ -367,11 +379,12 @@ a{color:var(--link);text-underline-offset:3px}
 </nav></div>
 <div id="manager" hidden>
 <div class="heading"><div><h2 id="runtimeTitle"></h2><small id="running"></small></div>
-<div class="row"><button id="viewMode" class="quiet">安装与配置</button><button id="toggle"></button><button id="workerUpdate" hidden>检查更新</button><button id="prefs">运行设置</button><button id="private" class="primary">私人网页</button></div></div>
+<div class="row"><button id="toggle"></button><button id="prefs">运行设置</button><button id="more" popovertarget="moreActions" aria-label="更多管理操作" title="更多管理操作">•••</button>
+<div id="moreActions" popover><button id="viewMode">安装与配置</button><button id="workerUpdate" hidden>检查更新</button></div></div></div>
 <small id="planRuntime" hidden></small><div id="runtimeNote" class="message" role="status"></div></div>
 <div id="daily" hidden>
-<article><h2>个人设置与聊天记录</h2><p id="dailySettings"></p><div id="settingsCommand"></div></article>
-<article><h2>检查消息收发</h2><p>在绑定的微信或 QQ 私聊中发送，收到英文状态回复即可确认该通道收发正常。</p><div id="statusCommand"></div></article>
+<div id="gate"><div><img alt="" src="data:image/jpeg;base64,@@portrait@@"><h2 id="gateTitle">机器人设置</h2><p id="gateInfo" role="status"></p><button id="private" class="primary">验证身份</button></div></div>
+<iframe id="workspace" title="机器人设置与聊天记录" hidden></iframe>
 </div>
 <main>
 <section id="setup">
@@ -529,7 +542,7 @@ npm run server</code></div>
 <label class="field" for="secret">AppSecret</label><input id="secret" type="password" autocomplete="new-password" maxlength="512">
 <small>在 <a href="https://q.qq.com/" target="_blank" rel="noreferrer">QQ 开放平台</a> 创建或查看机器人。验证成功后，用本人 QQ 私聊机器人配对。</small></div></div>
 <label id="persistRow" class="check"><input type="checkbox" id="persist"><span><strong>可选 · 常驻保存</strong>。<span id="persistPlace">本机</span>受限文件未加密，包含密钥、平台凭据和启用的数据。默认只在内存中使用，退出进程后清除。</span></label>
-<p id="memoryGuide" class="hint">默认只开文字聊天。绑定后私聊发送 /setting，进入私人网页开启记忆，自动学习和长期存档可分别选择。两个平台共用一个 Alex。</p>
+<p id="memoryGuide" class="hint">默认只开文字聊天。绑定后在日常管理中开启记忆，自动学习和长期存档可分别选择。两个平台共用一个 Alex。</p>
 <div id="advanced" hidden>
 <details id="renewCredentials"><summary>更新原账号的绑定凭据</summary>
 <small>仅更新同一微信身份或同一 QQ 应用的凭据，不会转移聊天数据。更新成功后重新启动收信。</small>
@@ -541,7 +554,7 @@ npm run server</code></div>
 <p id="deploymentStatus"></p>
 <label class="field" for="webOrigin">私人网页 HTTPS 地址（可选）</label>
 <input id="webOrigin" type="url" placeholder="https://chat.example.org" maxlength="160">
-<small>需使用此账户下的专用子域名。启用后，在本人私聊发送 /setting 登录，再分别开启记忆、自动学习和存档。留空会关闭网页。</small>
+<small>需使用此账户下的专用子域名。启用后，回到日常管理验证身份，再分别开启记忆、自动学习和存档。留空会关闭网页。</small>
 <label class="check"><input id="bindDomain" type="checkbox">同时为 Worker 配置这个自定义域名</label>
 <label class="check"><input id="domainConsent" type="checkbox">确认拥有这个域名，已检查 DNS 和绑定，允许更改网页入口</label>
 <label class="check"><input id="workersAI" type="checkbox">启用 Workers AI（含 PDF 提取，可能产生费用）</label>
@@ -555,7 +568,7 @@ npm run server</code></div>
 <div id="setupMedia" hidden>
 <label class="check" id="firstAI" hidden><input type="checkbox" id="initialAI">启用 Workers AI（含 PDF 提取，可能产生费用）</label>
 <details id="mediaOptions"><summary>图片、语音和 PDF · 可选</summary>
-<small>使用聊天服务商，可能计费。原声和看图还需在私人网页开启。听音和看图留空时沿用聊天模型。生图、朗读留空时关闭。PDF 留空时仅在已启用 Workers AI 时可用。</small>
+<small>使用聊天服务商，可能计费。原声和看图还需在日常管理中开启。听音和看图留空时沿用聊天模型。生图、朗读留空时关闭。PDF 留空时仅在已启用 Workers AI 时可用。</small>
 <label class="field" for="visionModel">看图模型</label><input id="visionModel" maxlength="160">
 <label class="field" for="audioModel">听音模型</label><input id="audioModel" maxlength="160">
 <label class="field" for="pdfModel">PDF 生词提取模型（可选）</label><input id="pdfModel" maxlength="160"><small>填写后，导入 PDF 时会把整份文件交给所选服务商的 Responses 接口，请只发送生词表。</small>
@@ -584,15 +597,13 @@ npm run server</code></div>
 <div id="cloudPairGuide" class="guideNext" hidden></div>
 <button class="quiet" id="rotate">重新生成配对码</button></div>
 <div id="loginBox" hidden>
-<button id="deviceStart" class="primary wide">用绑定的私聊确认此设备</button>
+<p id="deviceInfo">请在绑定的微信或 QQ 私聊确认本次登录。仅确认自己发起的请求。</p>
+<button id="deviceUpgrade" class="primary wide" hidden>检查机器人更新</button>
+<button id="deviceStart" class="primary wide">生成确认指令</button>
 <div id="deviceChallenge" hidden></div>
-<small>仅确认自己发起的登录。也可以使用下面的一次性凭证。</small>
-<p>在已绑定的微信或 QQ 私聊中发送以下指令。</p>
-<div class="command-copy"><code data-copy="复制登录指令">/setting</code></div>
-<p>把回复中以 ALX1 开头的凭证粘贴到这里，5 分钟内有效，仅限一次。</p>
-
-<label class="field" for="ticket">一次性凭证</label><input id="ticket" type="password" autocomplete="off">
-<button class="primary wide" id="login">打开私人网页</button></div>
+<details><summary>已有一次性凭证</summary>
+<label class="field" for="ticket">粘贴 5 分钟内未使用的登录链接或凭证</label><input id="ticket" type="password" autocomplete="off">
+<button class="primary wide" id="login">验证并进入设置</button></details></div>
 <div id="successBox" hidden><p id="result"></p>
 <div class="chatCheck"><strong><img id="verifyIcon" alt=""><span id="verifyWhere"></span></strong>
 <div class="command-copy"><code data-copy="复制私聊验证消息">/status</code></div>

@@ -6,7 +6,7 @@ import { portrait } from "./assets/card-art.js";
 const noCache = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
 const reject = status => new Response(null, { status, headers: noCache });
 
-export async function profileRequest(request, env) {
+export async function profileRequest(request, env, desktop=false) {
   const url = new URL(request.url);
   if (!env.BINDING_ID || !env.OWNER || url.origin !== env.PROFILE_ORIGIN || url.protocol !== "https:" || url.search) return reject(404);
   if (request.method === "GET" && ["/", "/profile", "/profile/edit", "/history"].includes(url.pathname)) {
@@ -15,7 +15,7 @@ export async function profileRequest(request, env) {
     const activated = url.pathname === "/profile" && request.headers.get("Sec-Fetch-User") === "?1" &&
       request.headers.get("Sec-Fetch-Mode") === "navigate" && request.headers.get("Sec-Fetch-Dest") === "document" &&
       !request.headers.has("Purpose") && !request.headers.has("Sec-Purpose");
-    return new Response(url.pathname==="/history"?historyPage(nonce):page(nonce, activated), { headers: { ...noCache, "Content-Type": "text/html; charset=utf-8",
+    return new Response(url.pathname==="/history"?historyPage(nonce,desktop):page(nonce, activated), { headers: { ...noCache, "Content-Type": "text/html; charset=utf-8",
       "X-Frame-Options": "DENY", "Strict-Transport-Security": "max-age=31536000",
       "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'; img-src data:; media-src data:; style-src 'nonce-" + nonce + "'; script-src 'nonce-" + nonce + "'"
     } });

@@ -13,7 +13,7 @@ const rejected=reason=>{throw Object.assign(Error("Deployment tools unavailable"
 function checkPackage(root){
   if(resolve(root)!==process.cwd())rejected("toolPackage");
   try{
-    for(const [file,expected] of Object.entries({"package.json":"4c6748177cb8c21da853d0c67d9d187fe6cc43dbfca0b7bd271186ad2fbdd559","package-lock.json":"74377e2a5064e30b88e6118326aca27f881e33874196643ad11419423ed24215"})){
+    for(const [file,expected] of Object.entries({"package.json":"256362102c170ab0a23d15482e74bcea67bf5472e403250c016633e6f1e08728","package-lock.json":"8bbed82e47757e647a1c6ef7b67e84f2f3d623819eee4e75adf5e15616b9c2d4"})){
       const path=join(root,file);
       if(!lstatSync(path).isFile()||createHash("sha256").update(readFileSync(path,"utf8").replaceAll("\r\n","\n")).digest("hex")!==expected)rejected("toolPackage");
     }

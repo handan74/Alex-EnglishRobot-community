@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import {discovery} from "./cloud-discovery.js";
+import {discovery,diagnostics} from "./cloud-discovery.js";
 import {cloudTools} from "./cloud-tools.js";
 import {accounts,checkedTarget,deploy,run} from "./installer.js";
 import {services} from "./services.js";
@@ -17,16 +17,18 @@ const id=()=>crypto.randomUUID().replaceAll("-","").slice(0,24);
 export function cloudControl(root,code=root){
   const folder=join(root,".alex-local"),file=join(folder,"target.json"),settings=join(folder,"settings.json");
   const tools=cloudTools(code);
-  async function production(target){
+  async function production(target,profile=false){
     const args=["--name",target.name,"--json"];
     const current=JSON.parse(await run(["deployments","status",...args]));
     const live=current.versions?.[0];
     if(current.versions?.length!==1||live.percentage!==100||!/^[-a-f0-9]{32,36}$/i.test(live.version_id))fail("cloudSplit");
     const item=JSON.parse(await run(["versions","view",live.version_id,...args]));
     if(item.id!==live.version_id)fail("cloudChanged");
+
     const tag=item.annotations?.["workers/tag"];
     const value=tag?.startsWith("alex-")?tag.slice(5):"";
     const installed=rank(value)>=0n?value:"";
+    if(profile)return {origin:diagnostics(item.resources?.bindings||[]).profileOrigin,current:installed};
     return {target:target.name,current:installed,build:version,revision:item.id,
       blocked:rank(installed)>rank(version)||!!installed&&!installed.includes("-rc.")&&version.includes("-rc.")};
   }
@@ -69,6 +71,18 @@ export function cloudControl(root,code=root){
         if(ref&&/^[a-z0-9-]{1,63}$/.test(ref.name))
           return {target:ref.name,linked:!!ref.linked,legacy:!!(ref.linked&&ref.legacy&&special)};
       }catch{}
+    },
+    async settingsTarget(){
+      check();
+      const ref=record(),stamp=snapshot();
+      const found=ref.linked?await finder.verify(ref):null;
+      const {origin,current}=found?{origin:found.report.profileOrigin,current:found.live.current}:
+        await production((await checkedTarget(file)).target,true);
+      if(snapshot()!==stamp)fail("cloudChanged");
+      return {origin,stamp,upgrade:rank(current)<rank("0.6.3-rc.27")};
+    },
+    currentSettings(stamp){
+      try{return snapshot()===stamp}catch{return false}
     },
     preferences(){
       if(!exists(folder)?.isDirectory()||!exists(file)?.isFile()||!exists(settings)?.isFile()||this.summary()?.linked)return;

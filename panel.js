@@ -1,4 +1,7 @@
 const messages={
+  deviceUpgrade:"请先更新云端机器人，再确认这台设备。",
+  settingsUnavailable:"暂时无法连接设置服务。请核对网络、Cloudflare 登录状态和机器人版本。",
+  noSettings:"云端未启用私人网页。请先在部署中配置 HTTPS 地址。",
   discovery:"未能完整核对云端部署。请检查账户、Worker 读取权限和网络，再点「读取已登录账户」重试。没有创建或更改机器人。",
   checkFields:"请核对媒体模型和音色。@cf/ 开头的朗读或生图模型需要 Cloudflare 部署并启用 Workers AI。",
   checkBusy:"有一项实测正在运行，请等待结果后再试。",
@@ -121,7 +124,7 @@ $("qqScan").onclick=async()=>{
 let approval;
 function clearSecrets(){
   resetCheckDecision();
-  if(approval)control("deviceCancel",{request:approval}).catch(()=>{});
+  if(approval)desktop("cancel",{request:approval}).catch(()=>{});
   approval=null;
   $("deviceChallenge").replaceChildren();
   $("sameSecret").value="";
@@ -175,22 +178,20 @@ function task(button,fn){
     }
   };
 }
-const localLogin="5 分钟内回到管理首页，点「私人网页」，粘贴 ALX1 开头的一次性凭证。";
-const cloudLogin="先到「管理部署」设置私人网页的 HTTPS 地址。地址生效后再发送指令，5 分钟内点开回复的链接。";
+const localLogin="在日常管理中验证身份，即可调整问候、语音和记忆，查看聊天记录。";
+const cloudLogin="先到「管理部署」设置私人网页的 HTTPS 地址，生效后回到日常管理。";
 function openGuide(cloud=!!state.cloud){
-  const login=cloud&&state.deployment?.linked?"请在已绑定的私聊发送指令，使用回复中的一次性链接。若未开通私人网页，请在原部署中配置。":cloud?cloudLogin:state.active||state.saved||config?.remote?localLogin:
-    "电脑和自有服务器用一次性凭证登录「私人网页」。Cloudflare 需先在「管理部署」配置私人网页，再点击私聊里的链接。";
   $("guideIntro").textContent="在首页接入微信或 QQ，绑定后就能像和朋友一样聊天。想让 Alex 做什么，直接用中文或英文告诉它。";
   const lines=$("guideLines");
   lines.replaceChildren();
   for(const [title,hint,cmd] of [
-    ["打开个人设置",login+" 进入「设置」调整问候、记忆和语音等开关。","/setting"],
+    ["机器人设置",localLogin],
     ["检查收发","如果没收到回复，发这条消息检查连接。看到英文状态说明平台收发正常。","/status"]
   ]){
     const line=document.createElement("div"),body=document.createElement("div");
     const label=document.createElement("strong"),note=document.createElement("small");
     line.className="guideLine";label.textContent=title;note.textContent=hint;
-    body.append(label,note);line.append(body,commandCopy(cmd));lines.append(line);
+    body.append(label,note);line.append(body);if(cmd)line.append(commandCopy(cmd));lines.append(line);
   }
   $("guideFoot").textContent="在绑定的微信或 QQ 私聊中单独发送。登录凭证和链接只限本人使用，请勿转发。";
   $("guide").showModal();
@@ -201,11 +202,11 @@ $("guideClose").onclick=()=>$("guide").close();
 function nextSteps(target,cloud,ready){
   const title=document.createElement("strong"),hint=document.createElement("small");
   title.textContent="打开设置和聊天记录";
-  hint.textContent=!cloud?localLogin:ready?"在同一私聊发送指令，5 分钟内打开一次性链接。":cloudLogin;
+  hint.textContent=cloud&&!ready?cloudLogin:localLogin;
   const more=document.createElement("button");
   more.type="button";more.className="quiet";more.textContent="查看新手指南";
   more.onclick=()=>openGuide(cloud);
-  target.replaceChildren(title,hint,commandCopy("/setting"),more);
+  target.replaceChildren(title,hint,more);
 }
 function success(text,platform="wechat",cloud=false,ready=false){
   clearSecrets();
@@ -243,8 +244,67 @@ function platformSummary(){
   return config.remote?"关闭 SSH 隧道后，服务器上的 Alex 会继续运行。":"同一个 Alex，可以从微信或 QQ 继续聊。";
 }
 let installationView=false;
-$("settingsCommand").append(commandCopy("/setting"));
-$("statusCommand").append(commandCopy("/status"));
+const menu=$("moreActions"),space=$("workspace");
+menu.addEventListener("toggle",()=>{
+  if(!menu.matches(":popover-open"))return;
+  const r=$("more").getBoundingClientRect();
+  menu.style.left=Math.max(4,r.right-menu.offsetWidth)+"px";
+  menu.style.top=Math.max(4,Math.min(r.bottom+6,innerHeight-menu.offsetHeight-6))+"px";
+});
+menu.addEventListener("click",()=>menu.hidePopover(),true);
+window.addEventListener("resize",()=>menu.hidePopover());
+let spaceKey;
+function desktop(op,extra={}){
+  let browser="";
+  if(config.remote){
+    browser=localStorage.getItem("alex.device");
+    if(!/^[a-f0-9]{64}$/.test(browser)){
+      browser=(crypto.randomUUID()+crypto.randomUUID()).replaceAll("-","");
+      localStorage.setItem("alex.device",browser);
+    }
+  }
+  return api("desktop",{op,browser,...extra});
+}
+async function resumeSpace(key){
+  try{
+    const result=await desktop("resume");
+    if(key!==spaceKey||!result.session||box.open&&!$("loginBox").hidden)return;
+    sessionStorage.privateToken=result.session;
+    showSpace();
+  }catch(e){
+    if(spaceKey===key&&space.hidden)$("gateInfo").textContent=e.message;
+  }
+}
+function lockSpace(){
+  sessionStorage.removeItem("privateToken");
+  space.hidden=true;
+  space.removeAttribute("src");
+  $("gate").hidden=false;
+}
+function showSpace(){
+  $("gate").hidden=true;
+  space.hidden=false;
+  space.src="/history";
+}
+window.addEventListener("message",event=>{
+  if(event.origin!==location.origin||event.source!==space.contentWindow||event.data!=="alex-lock")return;
+  lockSpace();
+  $("gateInfo").textContent="登录已结束。请重新验证身份。";
+});
+function dailyView(){
+  const key=state.cloud?"cloud:"+state.deployment?.target:state.running&&(state.wx||state.paired)?state.runId:undefined;
+  if(spaceKey!==key){
+    if(spaceKey!==undefined)lockSpace();
+    spaceKey=key;
+    if(key&&sessionStorage.privateToken)showSpace();
+    else if(key)resumeSpace(key);
+  }
+  const available=state.cloud||state.running&&(state.wx||state.paired);
+  $("private").hidden=!available;
+  $("gateTitle").textContent=available?"机器人设置":state.running?"等待 QQ 配对":"机器人尚未启动";
+  $("gateInfo").textContent=available?"验证后可在这里调整问候、语音与记忆，查看资料和聊天记录。":
+    state.running?"点击上方「继续配对」，完成后即可进入设置。":"点击上方「"+(state.active?"启动收信":"恢复运行")+"」加载已保存的设置。";
+}
 $("viewMode").onclick=()=>{
   installationView=!installationView;
   render(state);
@@ -265,14 +325,13 @@ function render(current){
   $("workerUpdate").hidden=!state.cloud;
   $("manager").hidden=!managed;
   if(daily)$("platformTitle").textContent=(config.remote?"自有服务器 · ":"")+(state.settings?.nickname||state.choice?.nickname||"Alex")+" · 日常管理";
-  $("dailySettings").textContent=state.cloud?"在已绑定的私聊发送，使用回复中的一次性链接打开私人网页。未启用网页时需先配置。":
-    "运行后在私聊发送，复制一次性凭证，回到这里点击「私人网页」登录。";
+  dailyView();
   $("toggle").hidden=!!state.cloud;
   $("save").textContent=active?"应用到机器人":"保存到安装配置";
   $("toggle").textContent=!active?"恢复运行":running?"停止收信":"启动收信";
   $("prefs").hidden=!active&&!state.cloud;
   $("platformHint").textContent=linked?"已保存原部署的管理记录。":platformSummary();
-  $("private").hidden=!active||(!wx&&!paired);
+
   $("wechat").lastChild.textContent=wx?"管理微信":"接入微信";
   $("qq").lastChild.textContent=qq?(paired?"管理 QQ":"继续配对"):"接入 QQ";
   $("runtimeTitle").textContent=active?[(running?"运行中":"已停止"),persist?"常驻保存":"临时运行",state.model].join(" · "):"检测到"+(config.remote?"服务器":"本机")+"常驻配置";
@@ -300,7 +359,7 @@ function render(current){
     if(!persist)$("running").append(" · 退出进程会清除本次数据，请提前下载备份");
     if(state.plan&&!state.planState?.enabled)$("running").append(" · 模型未授权");
   }
-  if(state.fault)notice($("runtimeNote"),"收信发生异常，请查看私人网页的运行与用量。");
+  if(state.fault)notice($("runtimeNote"),"收信发生异常，请查看机器人设置中的运行与用量。");
   if(box.open&&!$("pairing").hidden&&$("cloudPairCheck").hidden){
     if(paired)success("QQ 已成功配对。","qq");
     else if(!current.pair&&$("pairCode"))pairing(null);
@@ -316,7 +375,11 @@ function choosePlace(){
 }
 for(const name of ["qq","wechat"])$(name).onclick=()=>{
   channel=name;
-  if(state.deployment?.linked)return openGuide(true);
+  if(state.deployment?.linked){
+    if(space.hidden)return $("private").click();
+    space.contentWindow.postMessage("alex-"+name,location.origin);
+    return;
+  }
   if(!state.active&&state.saved){$("toggle").focus();notice($("runtimeNote"),"请先恢复已保存的连接。");return}
   if(name==="qq"&&state.qq&&!state.paired&&state.running)return pairing(state.pair);
   if(state[name==="wechat"?"wx":"qq"])return configure("update");
@@ -744,10 +807,40 @@ $("ticket").addEventListener("paste",e=>{
   $("login").focus();
 });
 task("rotate",async()=>{render(await control("rotate"));pairing(state.pair)});
-$("private").onclick=()=>{
-  $("deviceStart").hidden=!state.running;
-  show("loginBox","登录私人网页");
+$("deviceUpgrade").onclick=()=>{
+  box.close();
+  $("openUpdate").click();
 };
+task("private",async()=>{
+  $("deviceUpgrade").hidden=true;
+  $("deviceStart").hidden=false;
+  $("deviceInfo").textContent=state.persist?"本次授权保存在受限的本机或服务器存储中。":"临时运行只保留到本次进程结束。";
+  if(spaceKey){
+    try{
+      const trusted=await desktop("resume");
+      if(trusted.session){sessionStorage.privateToken=trusted.session;showSpace();return}
+    }catch(e){
+      if(state.cloud&&e.message===messages.wrangler){$("prefs").click();return}
+      if(e.message!==messages.deviceUpgrade&&e.message!==messages.settingsUnavailable)throw e;
+    }
+  }
+  if(state.cloud){
+    let verified;
+    try{verified=await desktop("prepare")}
+    catch(e){
+      if(e.message===messages.wrangler||e.message===messages.noSettings&&!state.deployment?.linked){
+        $("prefs").click();showError(e);return;
+      }
+      throw e;
+    }
+    if(!verified.origin)throw Error(state.deployment?.linked?"当前部署尚未启用私人网页。请先为原部署配置 HTTPS 地址。":"请先在「管理部署」配置私人网页的 HTTPS 地址。");
+    $("deviceUpgrade").hidden=!verified.upgrade;
+    $("deviceStart").hidden=!!verified.upgrade;
+    $("deviceInfo").textContent="已核对 "+verified.origin+"。"+(verified.upgrade?"当前云端版本需要升级才能记住设备。也可以用未打开的登录链接临时进入。":"授权凭据保存在本机受限文件中。");
+  }
+  if(!$("deviceStart").hidden&&(state.cloud||state.persist))$("deviceInfo").textContent+=" 授权本设备最多 90 天，再次绑定会替换原设备。可在设置中撤销。";
+  show("loginBox","验证身份");
+});
 task("refreshWX",async()=>{
   const result=await control("refreshWX");job=result.job;
   $("qrImage").hidden=false;$("qrImage").src=result.image;
@@ -761,20 +854,20 @@ task("refreshQQ",async()=>{
   box.close();notice($("runtimeNote"),"已更新同一 QQ 应用的凭据。",true);
 });
 task("deviceStart",async()=>{
-  const {id,code}=await control("deviceStart");
+  const {id,code}=await desktop("start");
   approval=id;
   const box=$("deviceChallenge");
   box.hidden=false;
-  box.replaceChildren("在两分钟内把这条指令发到你绑定的私聊。本页会自动继续。",commandCopy("/approve "+code,"复制设备确认指令"));
+  box.replaceChildren("请在两分钟内发到绑定的微信或 QQ 私聊，确认后会自动打开设置。不要转发他人提供的指令。",commandCopy("/approve "+code,"复制设备确认指令"));
   async function check(){
     if(approval!==id)return;
     try{
-      const result=await control("devicePoll",{request:id});
+      const result=await desktop("poll",{request:id});
       if(approval!==id)return;
-      if(!result.ticket){setTimeout(check,1300);return}
+      if(!result.session){setTimeout(check,2400);return}
       approval=null;
-      $("ticket").value=result.ticket;
-      $("login").click();
+      sessionStorage.privateToken=result.session;
+      $("details").close();showSpace();
     }catch(e){if(approval===id)showError(e)}
   }
   setTimeout(check,1300);
@@ -784,11 +877,11 @@ task("login",async()=>{
 
   if(!ticket)throw Error("请粘贴完整的一次性凭证。");
   const res=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json","X-Admin":sessionStorage.admin},body:JSON.stringify({ticket})});
-  if(!res.ok||!res.headers.get("X-Private"))throw Error("登录失败，请重新发送上方指令获取新凭证。");
+  if(!res.ok||!res.headers.get("X-Private"))throw Error("登录未完成，请检查凭证是否已过期或使用。");
   sessionStorage.privateToken=res.headers.get("X-Private");
 
   $("ticket").value="";
-  location.assign("/history");
+  box.close();showSpace();
 });
 window.addEventListener("pagehide",clearSecrets);
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
@@ -1180,7 +1273,12 @@ let showSetupChecks;
     const independent=report?.plan||report?.rows.find(r=>r.key===key)?.independent;
     dialog.close();
     if(scope==="saved")return $("toggle").click();
-    if(scope==="cloud"&&state.deployment?.linked)return openGuide(true);
+    if(scope==="cloud"&&state.deployment?.linked){
+      installationView=false;render(state);
+      if(space.hidden)$("private").click();
+      else space.contentDocument?.getElementById("settings")?.click();
+      return;
+    }
     if(scope==="home"){
       if(connected)return $("disconnect").focus();
       const target=$("trialAPI").hidden?$("trialPlan").querySelector(".byPlan"):
@@ -1312,12 +1410,12 @@ let showSetupChecks;
     all.hidden=!total;
     use.hidden=!report.first;
     use.textContent="仅用文字";
-    $("checkSettings").textContent=report.linked?"设置指南":scope==="home"?(connected?"返回试聊":"修改模型"):"修改配置";
+    $("checkSettings").textContent=report.linked?"机器人设置":scope==="home"?(connected?"返回试聊":"修改模型"):"修改配置";
     if(total)summary.textContent="点击「一键检测」即同意向上方服务发送 "+total+" 个样例，可能计费或消耗套餐额度。"+(report.first?"仅用文字会关闭可选媒体服务。":"");
     for(const r of report.rows)feature(r);
     channels.append(item("h3","聊天通道与功能开关"));
-    if(cloud)channels.append(item("small","微信已配置 · QQ "+(report.qq?"已配置":"未配置")+" · 私人网页"+(report.web?"已设置":"未设置")+"。请在私聊核对当前开关。"));
-    else if(!report.channels.length)channels.append(item("small","尚未接入平台。首次绑定后，原声听音、看图、记忆和问候默认关闭，可在私人网页开启。"));
+    if(cloud)channels.append(item("small","微信已配置 · QQ "+(report.qq?"已配置":"未配置")+" · 私人网页"+(report.web?"已设置":"未设置")+"。在日常管理中核对当前开关。"));
+    else if(!report.channels.length)channels.append(item("small","尚未接入平台。首次绑定后，原声听音、看图、记忆和问候默认关闭，可在日常管理开启。"));
     else for(const c of report.channels){
       const row=item("div",""),info=item("div","");row.className="checkRow";
       info.append(item("strong",c.name),item("span",channelNames[c.mode]));
@@ -1330,7 +1428,7 @@ let showSetupChecks;
       }
       row.append(info);channels.append(row);
     }
-    if(!cloud&&report.channels.length)channels.append(item("small","在私人网页的设置中调整开关。听原声只影响收到的录音，发送语音需要语音合成。"));
+    if(!cloud&&report.channels.length)channels.append(item("small","在日常管理的设置中调整开关。听原声只影响收到的录音，发送语音需要语音合成。"));
     if(!cloud&&!report.channels.length)return;
     commands.append(item("h3","在已绑定的私聊里验证收发"),item("small","生成通过后仍需在手机确认送达。微信默认发 MP3，原生气泡可能无法显示。QQ 可发语音气泡。复制不会自动发送，朗读和生图可能再次计费。"));
     for(const cmd of ["/status","Read this aloud: Good morning!","Draw a red apple"])commands.append(commandCopy(cmd));

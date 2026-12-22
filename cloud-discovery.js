@@ -39,7 +39,7 @@ export function diagnostics(bindings){
     ["TTS_MODEL","IMAGE_MODEL","MEDIA_SERVICES"].includes(b.name)).map(b=>b.name);
   const vars=Object.fromEntries(bindings.filter(b=>b.type==="plain_text"&&
     ["AUDIO_MODEL","PDF_MODEL","VISION_MODEL","TTS_MODEL","IMAGE_MODEL","TTS_VOICE"].includes(b.name)).map(b=>[b.name,b.text]));
-  return {vars,hiddenModels,qq:names.includes("QQ_CONFIG"),web:bindings.some(b=>b.name==="PROFILE_ORIGIN"&&!!b.text),
+  return {profileOrigin:bindings.find(b=>b.name==="PROFILE_ORIGIN"&&b.type==="plain_text")?.text||"",vars,hiddenModels,qq:names.includes("QQ_CONFIG"),web:bindings.some(b=>b.name==="PROFILE_ORIGIN"&&!!b.text),
     settings:{workersAI:bindings.some(b=>b.type==="ai"&&b.name==="AI")},
     independent:["audio","vision","speech","image","pdf"].filter(k=>names.includes("SERVICE_"+k.toUpperCase()))};
 }
@@ -149,7 +149,7 @@ export function discovery(run,accounts,special){
     const config={name:ref.name,main,compatibility_date,compatibility_flags,alias,build,ai,durable_objects};
     return publish({run,request,account,config,check,prior,tag:"alex-"+version,inspect:()=>verify(ref),configFingerprint:fingerprintOf});
   }
-  return {list,link,manage,reset};
+  return {list,link,manage,reset,verify};
 }
 
 // Both kinds of linked installations use an upload without routes, cron, migrations

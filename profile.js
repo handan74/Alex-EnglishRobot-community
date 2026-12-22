@@ -3,6 +3,9 @@ import { safeProfileField } from "./memory.js";
 
 const profileKey = "profile";
 const authKey = "profile:auth";
+const desktopKey = "profile:desktop";
+const pendingKey = "profile:device-request";
+const desktopLifetime = 90 * 86400000;
 const hash = value => createHash("sha256").update(value).digest("hex");
 const minute = 60000;
 const sessionSeconds = 30 * 60;
@@ -92,8 +95,47 @@ export class ProfileStore {
     return verify ? this.issueVerification(qqAccess) : this.issue(qqAccess);
   }
 
+  // Only the owner conversation can approve a fingerprint. The random secret
+  // stays off chat. An old confirmation cannot resurrect a revoked device.
+  async confirmDesktop(code, qqState) {
+    const issued = parseInt(code.slice(0,8),16)*1000;
+    if(!/^[a-f0-9]{40}$/.test(code)||issued>Date.now()+15000||Date.now()-issued>=120000)return false;
+    const qqAccess=qqState?.owner&&await this.qqAccess(this.storage,qqState.owner);
+    if(qqState&&!qqAccess)return false;
+    const previous=await this.storage.get(pendingKey);
+    if(previous?.issued>=issued)return false;
+    await this.storage.put(pendingKey,{issued,proof:hash(code),binding:this.binding,qqAccess,expires:issued+120000});
+    return true;
+  }
+
+  async desktopLogin(secret) {
+    if(typeof secret!=="string"||!/^[a-f0-9]{72}$/.test(secret))return result(401);
+    const proof=hash(secret.slice(0,8)+hash("Alex device "+secret).slice(0,32));
+    return this.storage.transaction(async tx=>{
+      const pending=await tx.get(pendingKey);
+      let grant=await tx.get(desktopKey);
+      if(pending?.proof===proof&&await this.validAuth(pending,tx)){
+        grant={proof,binding:this.binding,qqAccess:pending.qqAccess,until:Date.now()+desktopLifetime};
+        await tx.put(pendingKey,{issued:pending.issued});
+      }
+      if(!grant||grant.proof!==proof||!(grant.until>Date.now())||
+         !await this.validAuth({...grant,expires:grant.until},tx))return result(401);
+      const token=randomBytes(32).toString("hex");
+      const expires=Math.min(grant.until,Date.now()+sessionSeconds*1000);
+      await tx.put(desktopKey,{...grant,challenge:undefined,token:hash(token),expires});
+      return result(200,{expires},token);
+    });
+  }
+
+  async sessionKey(token,store=this.storage){
+    return token&&(await store.get(desktopKey))?.token===hash(token)?desktopKey:authKey;
+  }
+
   async issueVerification(qqAccess) {
-    const auth = await this.storage.get(authKey);
+    const desktop=await this.storage.get(desktopKey);
+    const mobile=await this.storage.get(authKey);
+    const key=(desktop?.challenge?.expires||0)>(mobile?.challenge?.expires||0)?desktopKey:authKey;
+    const auth=key===desktopKey?desktop:mobile;
     const request = auth?.challenge;
     if (!request || !auth.token || !await this.validAuth(auth) || request.expires <= Date.now()) {
       return "Start the action on your private page first, then send /verify here.";
@@ -101,7 +143,7 @@ export class ProfileStore {
     const code = newCode();
     request.code = hash(code);
     request.qqAccess = qqAccess;
-    await this.storage.put(authKey, auth);
+    await this.storage.put(key, auth);
     const action = "Confirm on your private page only: " + request.label;
     const warning = "This code works once, within 5 minutes of your request. Ignore it if you didn't start this.";
     if (qqAccess) return { code, instructions: action + "\n" + warning };
@@ -110,13 +152,14 @@ export class ProfileStore {
 
   async authorize(cookies, action, label, code) {
     const token = cookies.match(/(?:^|;\s*)__Host-alex=([a-f0-9]{64})(?:;|$)/)?.[1];
-    const auth = await this.storage.get(authKey);
+    const key=await this.sessionKey(token);
+    const auth = await this.storage.get(key);
     if (!token || auth?.token !== hash(token) || !await this.validAuth(auth)) return 401;
     if (!action) return 200;
     const signature = hash(JSON.stringify(action));
     if (code === undefined) {
       auth.challenge = {signature, label, expires:Date.now()+5*minute, attempts:0};
-      await this.storage.put(authKey, auth);
+      await this.storage.put(key,auth);
       return 202;
     }
     const current = auth.challenge;
@@ -124,7 +167,7 @@ export class ProfileStore {
         (current.qqAccess && current.qqAccess !== await this.qqAccess(this.storage))) return 409;
     const valid = typeof code === "string" && current.code === hash(code.trim().toUpperCase());
     if (valid || ++current.attempts >= 5) delete auth.challenge;
-    await this.storage.put(authKey,auth);
+    await this.storage.put(key,auth);
     return valid ? 200 : 403;
   }
 
@@ -156,6 +199,7 @@ export class ProfileStore {
   async handle(path, body, cookies) {
     const token = cookies.match(/(?:^|;\s*)__Host-alex=([a-f0-9]{64})(?:;|$)/)?.[1];
     if (!token && path !== "login") return result(401);
+    if(path==="login"&&body?.device!==undefined)return this.desktopLogin(body.device);
     let digest;
     if (path === "login") {
       if (typeof body?.ticket !== "string" || body.code !== undefined ||
@@ -166,7 +210,8 @@ export class ProfileStore {
     const qqReady = this.allowQQ && (path === "read" || path === "save") && Boolean(this.qq?.config.owner ||
       (this.qq && (await this.qq.load()).owner));
     return this.storage.transaction(async tx => {
-      const auth = await tx.get(authKey);
+      const key=path==="login"?authKey:await this.sessionKey(token,tx);
+      const auth = await tx.get(key);
       if (!await this.validAuth(auth, tx)) return result(401);
       if (path === "login") {
         if (auth.ticket !== digest) {
@@ -184,7 +229,11 @@ export class ProfileStore {
       }
       if (auth.token !== hash(token)) return result(401);
       if (path === "logout") {
-        await tx.delete(authKey);
+        if(body?.devices===true||key===desktopKey){
+          await tx.delete(desktopKey);
+          await tx.put(pendingKey,{issued:Math.max((await tx.get(pendingKey))?.issued||0,Math.floor(Date.now()/1000)*1000)});
+        }
+        await tx.delete(key);
         return result(200, {}, "");
       }
       const today = beijingDate();
@@ -202,12 +251,12 @@ export class ProfileStore {
           record = { binding: this.binding, revision: crypto.randomUUID(), fields, recentDate, qqBinding };
           await tx.put(profileKey, record);
           if (!qqBinding && auth.qqAccess) {
-            await tx.delete(authKey);
+            await tx.delete(key);
             return result(200, { revoked: true }, "");
           }
           if (!qqBinding && auth.challenge?.qqAccess) {
             delete auth.challenge;
-            await tx.put(authKey, auth);
+            await tx.put(key, auth);
           }
         }
       }

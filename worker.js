@@ -454,6 +454,10 @@ export class Conversation {
       }
       return item;
     };
+    if(plain&&!input.quote&&/^\/approve\s+[a-f0-9]{40}$/i.test(text.trim())){
+      const ok=await this.confirmDesktop?.(state,text.trim().slice(-40).toLowerCase());
+      return {text:ok?"Device approved for up to 90 days. You can revoke access in Settings.":"I couldn't confirm that device. Check the time and request a new code."};
+    }
     if(plain&&!input.quote&&this.approveDevice&&/^\/approve\s+[0-9a-f]{10}$/i.test(text.trim())){
       const ok=await this.approveDevice(state,text.trim().slice(-10).toLowerCase());
       return {text:ok?"Device approved. Only continue in your own console.":"This device request expired or does not match."};
@@ -781,6 +785,8 @@ export class EnglishChat extends Conversation {
         this.operations.attach(this.env);
         if(this.qq?.chat)this.operations.attach(this.qq.chat.env,true);
       }
+      this.confirmDesktop=(_,code)=>this.profiles.confirmDesktop(code);
+      if(this.qq?.chat)this.qq.chat.confirmDesktop=(state,code)=>this.profiles.confirmDesktop(code,state);
       this.readProfile = () => this.profiles.read();
       this.issuePrivateCode = (_, verify) => this.profiles.issuePrivateCode(verify);
       if (this.qq?.chat) {

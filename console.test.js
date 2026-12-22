@@ -488,6 +488,47 @@ for(const channel of ["wx","qq"])test("device approval requires the bound "+chan
   assert.equal((await post("/api/login",{ticket})).status,200);
   assert.equal((await post("/api/login",{ticket})).status,401);
 });
+for(const channel of ["wx","qq"])test("desktop consent and revocation through "+channel,async t=>{
+  const {add,post,ask,runtime,login,command}=await fixture(t);
+  await add(channel,false,channel==="wx");
+  const chat=channel==="wx"?runtime.chat:runtime.chat.qq.chat;
+  const state=channel==="wx"?await runtime.db.get("state"):await runtime.chat.qq.load();
+  const profile=await chat.prepareProfile(state);
+  const go=(op,request)=>ask("/desktop",{op,request});
+  assert.equal((await post("/desktop",{op:"start"},{"x-admin":""})).status,403);
+  assert.deepEqual(await go("resume"),{});
+  const {code,id}=await go("start");
+  assert.match(code,/^[a-f0-9]{40}$/);
+  assert.deepEqual(await go("poll",id),{});
+  const text="/approve "+code;
+  const sent=[];
+  chat.send=async(_,msg)=>{sent.push(msg);return "ok"};
+  await chat.processMessage(state,{text},"desktop-new",{},profile);
+  assert.match(sent[0],/approved/);
+  assert.ok(!JSON.stringify(await runtime.db.get("state")).includes(code));
+  const {session}=await go("poll",id);
+  assert.match(session,/^[0-9a-f]{64}$/);
+  const read=token=>post("/api/manage",{op:"summary"},{"x-private":token});
+  assert.equal((await read(session)).status,200);
+  if(channel==="wx"){
+    await runtime.close();
+    await command("resume");
+  }
+  const next=await go("resume");
+  assert.notEqual(next.session,session);
+  assert.equal((await read(session)).status,401);
+  await login(channel);
+  assert.equal((await read(next.session)).status,200);
+  const headers={"x-private":next.session};
+  const update=await post("/api/manage",{op:"setting",key:"learning",value:false},headers);
+  assert.equal(update.status,200);
+  assert.equal((await (await read(next.session)).json()).learningOff,true);
+  assert.equal((await post("/api/manage",{op:"setting",key:"memory",value:false},headers)).status,202);
+  assert.equal((await post("/api/logout",{devices:true})).status,200);
+  assert.equal((await read(next.session)).status,401);
+  assert.deepEqual(await go("resume"),{});
+  assert.equal(await runtime.chat.profiles.confirmDesktop(code),false);
+});
 test("refresh accepts only the existing app and WeChat owner",async t=>{
   const {runtime,add,command,post}=await fixture(t);
   await add("wx");await add("qq",true);

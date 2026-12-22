@@ -19,7 +19,7 @@ try{
     window.startDesktop=()=>bridge.dispatchEvent(new MessageEvent("message",{data:"desktop-start"}));
     Object.defineProperty(window.chrome,"webview",{value:bridge});
     window.mockUpdate=(phase,extra={})=>bridge.dispatchEvent(new MessageEvent("message",{data:{
-      kind:"desktop-update",current:"0.6.3-rc.26",version:"0.6.3-rc.27",size:43476992,phase,
+      kind:"desktop-update",current:"0.6.3-rc.27",version:"0.6.3-rc.28",size:43476992,phase,
       notes:"客户端和已连接的机器人可一起更新。\n保留常驻配置，改善小窗口的显示效果。",...extra
     }}));
   });
@@ -41,10 +41,10 @@ try{
       await page.waitForSelector("#updates[open]");
       assert.equal(await page.locator("#updateLogTitle").innerText(),"更新日志");
       const first=page.locator("#updateNotes > div strong");
-      assert.match(await first.innerText(),phase==="manual"?/当前版本 0\.6\.3-rc\.26/:/新版 0\.6\.3-rc\.27/);
+      assert.match(await first.innerText(),phase==="manual"?/当前版本 0\.6\.3-rc\.27/:/新版 0\.6\.3-rc\.28/);
       assert.equal(await page.locator("#updateNotes > ul li").count(),2);
       await page.click("#updateNotes summary");
-      assert.match(await page.locator("#updateNotes details").innerText(),/0\.6\.3-rc\.24/);
+      assert.match(await page.locator("#updateNotes details").innerText(),/0\.6\.3-rc\.26/);
       if(phase!=="manual")assert.equal(await page.locator("#updateNext").innerText(),"立即更新");
       await page.click("#updateLater");
     }else assert.equal(await page.locator("#updates").isVisible(),false);
@@ -101,8 +101,8 @@ try{
       await page.locator("#openGuide").click();
       await page.locator("#guide[open]").waitFor();
       if(width===1266)await page.screenshot({path:join(app,"..","..","new-guide.png")});
-      assert.equal(await page.locator("#guideLines .command-copy").count(),2);
-      for(const command of ["/setting","/status"]){
+      assert.equal(await page.locator("#guideLines .command-copy").count(),1);
+      for(const command of ["/status"]){
         const row=page.locator("#guideLines .command-copy").filter({has:page.getByText(command,{exact:true})});
         await row.locator(".copy-action").click();
         assert.equal(await page.evaluate(()=>window.lastCopy),command);
@@ -145,12 +145,12 @@ try{
   const legacy=(await page.locator("#cloudList").innerText()).includes("原 Worker");
   assert.equal(await page.locator("[data-update]").count(),0);
   const target=legacy?"fixture-original":"alex-"+"c".repeat(24);
-  let upgrades=0,revision="ab".repeat(16),build="0.6.3-rc.26";
+  let upgrades=0,revision="ab".repeat(16),build="0.6.3-rc.27";
   await page.route("**/control",route=>{
     const body=route.request().postDataJSON();
     if(body.op==="status")return route.fulfill({json:{cloud:true,deployment:{legacy,target}}});
     if(body.op==="cloudInstall")return route.fulfill({json:{phase:"ready"}});
-    const live={target,revision,snapshot:"de".repeat(32),ticket:"fixture",build,current:"0.6.3-rc.25"};
+    const live={target,revision,snapshot:"de".repeat(32),ticket:"fixture",build,current:"0.6.3-rc.26"};
     if(body.op===(legacy?"cloudOriginalUpgrade":"cloudUpgrade")){
       if(legacy)assert.equal(body.ticket,live.ticket);
       assert.equal(body.confirm,target);assert.equal(body.revision,revision);
@@ -165,7 +165,7 @@ try{
   await page.getByText("更新 Cloudflare",{exact:true}).waitFor();
   assert.equal(upgrades,0);
   assert.equal(await page.locator("#updateLogin").isVisible(),true);
-  assert.match(await page.locator("#updateNotes").innerText(),/当前版本 0\.6\.3-rc\.26/);
+  assert.match(await page.locator("#updateNotes").innerText(),/当前版本 0\.6\.3-rc\.27/);
   await page.click("#updateNext");
   await page.getByText(/生产版本核对通过/).waitFor();
   assert.equal(upgrades,1);
@@ -182,7 +182,7 @@ try{
   assert.ok(!Object.hasOwn(JSON.parse(plan),"notes"));
   assert.equal(JSON.parse(plan).target,target);
   assert.equal(upgrades,1);
-  build="0.6.3-rc.27";
+  build="0.6.3-rc.28";
   async function resume(changed){
     revision=(changed?"cd":"ab").repeat(16);
     await page.goto("about:blank");await page.goto(server.authorize());
@@ -207,7 +207,7 @@ try{
   await page.click("#close");
   await page.click("#openUpdate");
   await page.evaluate(()=>window.mockUpdate("error",{message:"暂时无法检查更新"}));
-  assert.match(await page.locator("#updateNotes").innerText(),/Cloudflare/);
+  assert.match(await page.locator("#updateNotes").innerText(),/日常管理/);
   await page.click("#updateNext");
   assert.equal(await page.evaluate(()=>window.lastAction),"update:check");
   await page.evaluate(()=>window.mockUpdate("ready",{notes:"<img src=x>"}));
@@ -223,8 +223,8 @@ try{
   let installs=0;
   await page.route("**/server-update",route=>{
     const body=route.request().postDataJSON();
-    if(body.op==="check")return route.fulfill({json:{current:"0.6.3-rc.25",version:"0.6.3-rc.27"}});
-    assert.equal(body.confirm,"0.6.3-rc.27");installs++;
+    if(body.op==="check")return route.fulfill({json:{current:"0.6.3-rc.26",version:"0.6.3-rc.28"}});
+    assert.equal(body.confirm,"0.6.3-rc.28");installs++;
     return route.fulfill({status:400,json:{reason:"serverLost"}});
   });
   await page.evaluate(()=>window.dispatchEvent(new Event("server-connected")));
@@ -241,8 +241,8 @@ try{
   await page.evaluate(()=>{config.pairedServer=false});
   console.log("PASS server failure prevents desktop activation");
   await page.evaluate(()=>success("QQ 已成功配对。","qq"));
-  assert.deepEqual(await page.locator("#successBox code").allTextContents(),["/status","/setting"]);
-  assert.match(await page.locator("#successBox").innerText(),/ALX1/);
+  assert.deepEqual(await page.locator("#successBox code").allTextContents(),["/status"]);
+  assert.match(await page.locator("#successBox").innerText(),/日常管理/);
   await page.locator("#successGuide .quiet").click();
   await page.locator("#guideClose").click();
   assert(await page.locator("#successBox").isVisible());
@@ -299,7 +299,7 @@ try{
       return reply({linked,target:match.target,qq:true});
     }
     if(data.op==="diagnose")return reply({linked,cloud:true,target:match.target,qq:true,web:true,rows:cloudRows});
-    if(["cloudOriginal","cloudVersion"].includes(data.op))return reply({...match,snapshot:"de".repeat(32),current:"0.6.3-rc.25",build:"0.6.3-rc.26",revision:"fd".repeat(16)});
+    if(["cloudOriginal","cloudVersion"].includes(data.op))return reply({...match,snapshot:"de".repeat(32),current:"0.6.3-rc.26",build:"0.6.3-rc.27",revision:"fd".repeat(16)});
     throw Error("Unexpected action "+data.op);
   });
   await page.goto("about:blank");await page.goto(server.authorize());
@@ -313,6 +313,8 @@ try{
   await page.waitForSelector("#daily");
   assert.equal(await page.locator("main").isVisible(),false);
   await page.screenshot({path:join(app,"..","..","linked.png")});
+  assert.equal(await page.locator("#viewMode").isVisible(),false);
+  await page.click("#more");
   await page.click("#viewMode");
   await page.waitForSelector("main");
   await page.goto("about:blank");await page.goto(server.authorize());
@@ -328,6 +330,7 @@ try{
   assert.equal(await page.locator("#checkAll").isVisible(),false);
   console.log("PASS cloud media defaults shown without configuration prompts or automatic paid tests");
   await page.click("#checkClose");
+  await page.click("#more");
   await page.click("#workerUpdate");
   await page.evaluate(()=>window.mockUpdate("current"));
   await page.waitForSelector("#updateNext");
@@ -355,6 +358,62 @@ try{
     await page.unroute("**/control");
   }
   console.log("PASS local/SSH saved installs open management without rebinding or resuming");
+
+  let trusted=false,learning=true,reads=0,lists=0;
+  await page.route("**/control",r=>r.fulfill({json:{cloud:true,deployment:{target,linked:true,legacy}}}));
+  await page.route("**/desktop",r=>{
+    const {op}=r.request().postDataJSON();
+    if(op==="prepare")return r.fulfill({json:{origin:"https://test.invalid"}});
+    if(op==="start")return r.fulfill({json:{id:"fixture",code:"a".repeat(40)}});
+    if(op==="poll")trusted=true;
+    return r.fulfill({json:trusted?{session:"b".repeat(64)}:{}});
+  });
+  await page.route("**/api/*",r=>{
+    const path=new URL(r.request().url()).pathname;
+    assert.equal(r.request().headers()["x-private"],"b".repeat(64));
+    if(path==="/api/read"){reads++;return r.fulfill({json:{expires:Date.now()+60000,fields:{}}})}
+    if(path==="/api/logout"){trusted=false;return r.fulfill({json:{}})}
+    const {op,key,value}=r.request().postDataJSON();
+    if(op==="list")lists++;
+    if(op==="setting"&&key==="learning")learning=value;
+    if(op==="channels")return r.fulfill({json:{channels:{WeChat:{values:{morningTime:"08:00",eveningTime:"21:00"}}}}});
+    return r.fulfill({json:{settings:{initialized:true,enabled:true},shared:true,learningOff:!learning,total:4,recent:2,companion:true,speaking:true}});
+  });
+  await page.setViewportSize({width:1266,height:824});
+  await page.goto("about:blank");await page.goto(server.authorize());
+  await page.click("#private");
+  await page.click("#deviceStart");
+  await page.waitForSelector("#deviceChallenge code");
+  const inner=page.frameLocator("#workspace");
+  await inner.locator("#preferences label").first().waitFor();
+  assert.equal(lists,0);
+  assert.equal(reads,1);
+  await inner.getByText("自动学习长期笔记",{exact:true}).click();
+  await inner.getByText("自动学习长期笔记",{exact:true}).locator("input:not(:checked)").waitFor();
+  assert.equal(learning,false);
+  await inner.locator("#preferences .section-link").first().click();
+  await inner.getByText("每日问候 · 北京时间").waitFor();
+  await inner.locator("#closePopup").click();
+  await page.click("#more");await page.click("#viewMode");await page.waitForSelector("main");
+  await page.click("#more");await page.click("#viewMode");
+  await page.waitForSelector("#workspace");
+  for(const [width,height] of [[760,480],[390,760],[1266,824]]){
+    await page.setViewportSize({width,height});
+    assert.ok(await page.evaluate(()=>document.scrollingElement.scrollHeight<=innerHeight&&document.querySelector("#workspace").clientHeight>160));
+    assert.ok(await inner.locator("#preferences").evaluate(e=>e.scrollWidth<=e.clientWidth));
+  }
+  await page.screenshot({path:join(app,"..","..","settings.png")});
+  await page.goto("about:blank");await page.goto(server.authorize());
+  await inner.locator("#preferences label").first().waitFor();
+  assert.equal(reads,2);
+  await inner.locator("#profile").click();
+  await inner.locator("#editor").waitFor();
+  await inner.getByText("返回机器人设置").click();
+  await inner.locator("#logout").click();
+  await page.waitForSelector("#gate");
+  assert.equal(trusted,false);
+  assert.equal(await page.evaluate(()=>sessionStorage.privateToken),undefined);
+  console.log("PASS in-client settings, device login, save, automatic return, profile, no prefetch of chats, revoke and compact sizes");
 }finally{
   await browser.close();
   server.server.close();

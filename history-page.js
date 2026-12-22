@@ -4,7 +4,30 @@ import { copyControls } from "./copy-controls.js";
 import { appearancePicker, themeHead } from "./theme.js";
 import { portrait } from "./assets/card-art.js";
 
-export function historyPage(nonce){
+const desktopStyle=`
+main{padding:0;gap:12px}
+aside{overflow:auto;background:var(--surface);border-radius:20px;scrollbar-width:thin}
+.brand{margin:0 0 12px 8px}.brand img{width:38px;height:38px}.brand b{font-size:20px}
+article{box-shadow:none;border:0}
+header{padding:16px 22px 12px}
+main.preferences :is(#dates,.bar,#thread,footer,#back){display:none}
+main.preferences article{grid-column:2/-1}
+#preferences{overflow:auto;display:grid;grid-template-columns:minmax(215px,0.9fr) minmax(300px,1.15fr);gap:26px;scrollbar-width:thin;padding:0 22px 22px}
+#preferences h3{font-size:15px;margin:6px 0 12px}
+#preferences .links{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr))}
+#preferences .section-link{background:var(--soft);color:var(--soft-ink);font-size:14px;font-weight:600;padding:16px 12px;text-align:left}
+#preferences .section-link:hover{background:var(--soft-border)}
+.section-link::after{display:none}
+#preferences label{display:flex;align-items:center;justify-content:space-between;padding:12px 0;gap:10px;font-size:14px;border-top:1px solid var(--rule)}
+#preferences small{display:block;margin:0 0 10px}#preferences p{color:var(--muted);font-size:13px}
+.options button{font-size:13px;background:var(--field);margin:4px 6px 6px 0}
+.options button:hover{background:var(--hover)}
+.options button.danger{background:var(--danger-bg)}
+@media(max-width:850px){#preferences{display:block;padding:0 16px 16px}.links{margin-bottom:20px}}
+@media(max-width:720px){aside{padding:4px 6px;justify-content:center;border-radius:0}.brand{display:none}main{gap:6px}nav button{white-space:nowrap}}
+`;
+
+export function historyPage(nonce,desktop=false){
   return String.raw`<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>我和 Alex · 聊天记录</title>
 ${themeHead(nonce)}
@@ -135,6 +158,7 @@ main:not(.ready)>#dates,main:not(.ready) .bar{display:none}
 main:not(.ready) article{grid-column:2/-1}
 #popup .meta{display:block}
 @media(max-width:720px){#hint{font-size:11px}footer button{padding-inline:6px}}
+${desktop?desktopStyle:""}
 </style>
 <main><aside><div class="brand"><img alt="" src="data:image/jpeg;base64,${portrait}"><div><b>Alex</b><small>我的私人空间</small></div></div>
 <nav><button class="on" id="home">聊天记录</button><button id="memory">记忆</button><button id="profile">资料</button><button id="settings">设置</button></nav>
@@ -274,10 +298,29 @@ function button(text,fn,style){
  b.onclick=event(async()=>{b.disabled=true;try{await fn()}finally{b.disabled=false}});
  return b;
 }
+const desktop=${desktop};
+const settingsPane=node("section");
+if(desktop){
+ settingsPane.id="preferences";
+ el("thread").before(settingsPane);
+ el("settings").parentNode.prepend(el("settings"));
+ el("settings").textContent="机器人设置";
+ el("home").classList.remove("on");
+ el("title").textContent="机器人设置";
+}
+function selectPage(isSettings){
+ if(!desktop)return;
+ settingsPane.hidden=!isSettings;
+ layout.classList.toggle("preferences",isSettings);
+ el("home").classList.toggle("on",!isSettings);
+ el("settings").classList.toggle("on",isSettings);
+ el("title").textContent=isSettings?"机器人设置":"聊天记录";
+}
 function lock(){
  clearTimeout(expireTimer);clearTimeout(searchTimer);sequence++;calendarRequest++;
  data=previous=null;
  document.body.replaceChildren();
+ if(desktop){parent.postMessage("alex-lock",location.origin);return}
  location.replace("/profile");
 }
 async function api(body,path="manage"){
@@ -344,6 +387,7 @@ function bubble(m,word){
  return row;
 }
 async function render(position={},scroll){
+ if(desktop&&!settingsPane.hidden)return;
  const who=++sequence;
  const request=filters(),word=request.q.toLowerCase();
  if(!data.settings.initialized){
@@ -394,11 +438,13 @@ for(const field of [q,side,dateBox])field.oninput=event(async()=>{
 });
 async function reset(){
  clearTimeout(searchTimer);previous=null;period=q.value=side.value=dateBox.value="";
- sync(await api({op:"summary"}));await render();
+ sync(await api({op:"summary"}));
+ if(desktop&&!settingsPane.hidden){settings();return}
+ await render();
 }
-el("home").onclick=el("recent").onclick=event(reset);
+el("home").onclick=el("recent").onclick=event(async()=>{selectPage(false);await reset()});
 el("profile").onclick=()=>location.assign("/profile/edit");
-el("logout").onclick=event(async()=>{await api({},"logout");lock()});
+el("logout").onclick=event(async()=>{await api(desktop?{devices:true}:{},"logout");lock()});
 function checkbox(title,checked,fn){
  const label=node("label",title),box=node("input");box.type="checkbox";box.checked=checked;
  box.onchange=event(async()=>{
@@ -665,8 +711,43 @@ function settings(saved){
  contents.push(button("清空近期上下文",()=>deletion({target:"recent"}),"danger"));
  if(prefs.initialized)contents.push(button("按日期导出",()=>range(false)),button("按日期删除",()=>range(true),"danger"));
  contents.push(button("清空全部聊天和记忆",()=>deletion({target:"all"}),"danger"));
- if(saved)contents.unshift(node("p",saved,"subtle"));
+ if(!desktop)contents.push(button("撤销电脑授权",()=>show("撤销电脑授权",[node("p","已授权的电脑将无法自动登录。本次登录也会退出。")],
+ [button("确认撤销",async()=>{await api({devices:true},"logout");lock()},"danger")])));
+ if(saved&&!desktop)contents.unshift(node("p",saved,"subtle"));
+ if(desktop){
+   if(pop.open)pop.close();
+   sequence++;calendarRequest++;clearTimeout(searchTimer);
+   selectPage(true);
+   const grid=node("div",undefined,"links");
+   const fields=node("div",undefined,"options");
+   for(const item of contents){
+     if(item.classList.contains("section-link")){
+       item.addEventListener("click",()=>show(item.textContent,[node("p","正在加载…")]),{capture:true});
+       grid.append(item);
+     }
+     else fields.append(item);
+   }
+   const heading=fields.querySelector("h3");
+   heading.textContent="常用功能";
+   const cards=node("div");
+   cards.append(heading,grid);
+   if(!prefs.initialized)fields.insertBefore(button("前往聊天记录开启存档",()=>el("home").click(),"tag"),fields.querySelector("label"));
+   settingsPane.replaceChildren(cards,fields);
+   if(saved)notice(saved);
+   return;
+ }
  show("设置",contents,[],true);
+}
+if(desktop){
+ el("logout").textContent="退出并撤销授权";
+ window.addEventListener("message",event(e=>{
+   if(e.source!==parent||e.origin!==location.origin||!data)return;
+   if(e.data==="alex-wechat"||e.data==="alex-qq"){
+     if(e.data==="alex-qq"&&!data.shared&&!data.qqOnly)return notice("尚未连接 QQ");
+     show("提醒与多模态",[node("p","正在加载…")]);
+     return channelSettings(data.single&&!data.qqOnly?"WeChat":e.data==="alex-qq"?"QQ":"WeChat");
+   }
+ }));
 }
 el("settings").onclick=event(async()=>{sync(await api({op:"summary"}));settings()});
 function editNote(n){
@@ -791,7 +872,8 @@ window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
 event(async()=>{
  const session=await api({},"read");
  expireTimer=setTimeout(lock,Math.max(0,session.expires-Date.now()));
- await reset();
+ if(desktop){sync(await api({op:"summary"}));settings()}
+ else await reset();
 })();
 </script></html>`;
 }

@@ -32,6 +32,7 @@ test("isolated CLI exercise covers first install, refusal, upgrade, model switch
       }else if(args[0]==="versions"&&args[1]==="view"){
         const state=read("state.json");
         log({id:args[2],annotations:{"workers/tag":state.tag},resources:{bindings:[
+          {name:"PROFILE_ORIGIN",type:"plain_text",text:state.origin||""},
           {name:"CHAT",type:"durable_object_namespace",class_name:"EnglishChat",namespace_id:"f".repeat(32)},
           {name:"ALEX_EDITION",type:"plain_text",text:state.edition},
           ...state.keys.map(name=>({name,type:"secret_text"}))
@@ -51,7 +52,7 @@ test("isolated CLI exercise covers first install, refusal, upgrade, model switch
         const prior=previous?.name===config.name?previous:{keys:[],attempt:0};
         const sent=args.includes("--secrets-file")?Object.keys(read(field("--secrets-file"))):[];
         fs.writeFileSync("state.json",JSON.stringify({name:config.name,keys:[...new Set(prior.keys.concat(sent))],sent,
-          edition:config.vars.ALEX_EDITION,tag:field("--tag"),attempt:prior.attempt+1,path:field("--config"),tmp:sent.length?field("--secrets-file"):null}));
+          origin:config.vars.PROFILE_ORIGIN,edition:config.vars.ALEX_EDITION,tag:field("--tag"),attempt:prior.attempt+1,path:field("--config"),tmp:sent.length?field("--secrets-file"):null}));
       } else process.exit(3);
     `);
     t.mock.method(console,"log",()=>{});
@@ -111,6 +112,10 @@ test("isolated CLI exercise covers first install, refusal, upgrade, model switch
     await assert.rejects(cloud.execute({op:"cloudUpdate",confirm:"wrong"}));
     await cloud.execute({op:"cloudUpdate",confirm:first.name,extras:{companion:true,profileOrigin:"https://test.invalid",shared:true},domainConsent:true});
     assert.equal((await cloud.execute({op:"cloudList"})).settings.companion,true);
+    const settingsTarget=await cloud.settingsTarget();
+    assert.equal(settingsTarget.origin,"https://test.invalid");
+    assert.equal(settingsTarget.upgrade,false);
+    assert.equal(cloud.currentSettings(settingsTarget.stamp),true);
     await cloud.execute({op:"cloudUpdate",confirm:first.name,domainConsent:true,bindDomain:true,
       services:{audio:{base:"https://speech.invalid/v1",model:"audio",key:"separate-key",consent:true}}});
     const configured=await cloud.execute({op:"cloudList"});
@@ -120,6 +125,8 @@ test("isolated CLI exercise covers first install, refusal, upgrade, model switch
     await cloud.execute({op:"cloudUpdate",confirm:first.name,domainConsent:true,
       extras:{shared:false,profileOrigin:"",companion:false}});
     assert.equal((await cloud.execute({op:"cloudList"})).settings.customDomain,false);
+    assert.equal(cloud.currentSettings(settingsTarget.stamp),false);
+    assert.equal((await cloud.settingsTarget()).origin,"");
     rmSync(".alex-local/target.json");
     rmSync(".alex-local/"+first.name+".json");
     rmSync(".alex-local/settings.json");

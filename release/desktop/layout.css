@@ -10,8 +10,8 @@ body {
   overflow:clip;
 }
 body:has(#daily:not([hidden])) {justify-content:flex-start}
-#daily {margin-block:0;flex:0 1 auto;scrollbar-width:thin}
-body:has(#daily:not([hidden])) #manager {max-height:36dvh;padding-block:clamp(12px,3dvh,30px)}
+#daily {margin-block:0;flex:1 1 0;scrollbar-width:thin}
+body:has(#daily:not([hidden])) #manager {max-height:24dvh;padding-block:10px}
 header,.channels,#manager,#blocked,main {margin-block:0;flex:none}
 header {padding-block:clamp(7px,calc(3.5dvh - 15px),20px)}
 .channels,#manager,#blocked {margin-bottom:var(--edge);padding-inline:var(--inset)}

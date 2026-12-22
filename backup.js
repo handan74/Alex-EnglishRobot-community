@@ -100,6 +100,8 @@ async function activate(chat,state,view,base,spaces,target,current){
     await tx.put(catalog(base),[saved,...spaces.filter(s=>s.id!==to)]);
     await tx.delete("archive:export");
     await tx.delete("profile:auth");
+    await tx.delete("profile:desktop");
+    await tx.put("profile:device-request",{issued:Date.now()+15000});
   });
   delete chat.exporting;
 }

@@ -38,10 +38,23 @@ test("one copy action per command group preserves the server commands on separat
   assert.match(html,/id="hostNext"/);
   assert.match(html,/code\.after\(copyAction\(code,code\.dataset\.copy\)\)/);
   const commands=[...html.matchAll(/<code data-copy="[^"]+">([^<]+)<\/code>/g)].map(m=>m[1].replaceAll("\r\n","\n"));
-  assert.deepEqual(commands,["npm ci --omit=dev\nnpm run server","npm run resume","/qqpair","/status","/setting","/status"]);
+  assert.deepEqual(commands,["npm ci --omit=dev\nnpm run server","npm run resume","/qqpair","/status","/status"]);
   assert.match(html,/commandCopy\("\/pair "\+code,/);
   assert.match(html,/commandCopy\(cloudTarget,/);
   assert.doesNotMatch(html,/navigator\.clipboard\.read/);
+});
+
+test("settings connection accepts only a pinned HTTPS origin and fixed API paths",async()=>{
+  const {cloudApi,safeOrigin}=await import("./private.js");
+  for(const origin of ["https://127.0.0.1","http://example.org","https://user@example.org","https://example.org/","https://localhost","https://example.org:8080","https://[::1]"]){
+    assert.equal(safeOrigin(origin),false);
+    assert.throws(()=>cloudApi(origin,"/api/manage","{}"));
+  }
+  const origin="https://test.invalid";
+  assert.ok(safeOrigin(origin));
+  for(const path of ["//elsewhere.invalid","/api/admin","/api/login?next=x","/api/login/../manage"])
+    assert.throws(()=>cloudApi(origin,path,"{}"));
+  assert.throws(()=>cloudApi(origin,"/api/manage","x".repeat(8193)));
 });
 
 const login={op:"start",host:"example.org",user:"ubuntu",port:22,channel:"qq"};
