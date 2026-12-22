@@ -1,9 +1,12 @@
 import { Operations, measure, pulse } from "./operations.js";
 import { backupCodecSource } from "./backup-codec.js";
 import { DatabaseSync } from "node:sqlite";
+import { createHash, randomBytes } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker, { EnglishChat } from "./worker.js";
+import { readMessage } from "./multimodal.js";
+import { qqTurn } from "./qq-api.js";
 import { Archive, cleanText, digest } from "./archive.js";
 import { readList, readPDF } from "./word-input.js";
 import { checkCompanion, slots, compose, activity, reserveDaily } from "./companion.js";
@@ -14,6 +17,34 @@ import { Speaking, splitSpeaking, observation } from "./speaking.js";
 
 const {backupCodec}=await import("data:text/javascript,"+encodeURIComponent("export "+backupCodecSource));
 const origin = "https://alex.example.org";
+test("only standalone device approvals reach the private command handler on WeChat and QQ",()=>{
+  const wx=text=>({type:1,text_item:{text}});
+  const qq=(content,extra={})=>qqTurn({id:"test",content,...extra},[]).input;
+  for(const length of [40,10]){
+    const text="/approve "+"a".repeat(length);
+    for(const input of [readMessage([wx(text)]),qq(text)]){
+      assert.equal(input.noStore,true);
+      assert.equal(input.error,undefined);
+      assert.equal(input.text,text);
+      assert.equal(cleanText(input.text),false);
+    }
+    for(const input of [
+      readMessage([{...wx(text),ref_msg:{title:"test"}}]),
+      readMessage([{...wx("hi"),ref_msg:{title:text}}]),
+      readMessage([{type:3,voice_item:{text}}]),
+      readMessage([wx(text),{type:2,image_item:{media:{}}}]),
+      readMessage([wx("/approve"),wx(text.slice(9))]),
+      qq(text,{message_type:103}),qq(text,{msg_elements:[{content:"test"}]}),
+      qq(text,{attachments:[{content_type:"image/jpeg",url:"https://example.invalid/test.jpg"}]}),
+      qq("",{attachments:[{content_type:"audio/silk",asr_refer_text:text,url:"https://example.invalid/test.silk"}]}),
+      qq(text+" extra"),qq("please "+text),readMessage([wx(text+"b")]),
+      qq(text+"\nALX1"+"b".repeat(48)),readMessage([wx("ALX1"+"c".repeat(48))])
+    ]){
+      assert.ok(input.error);
+      assert.equal(input.noStore,true);
+    }
+  }
+});
 function loginTicket(message) {
   assert.doesNotMatch(message,/AX-|backup|code/i);
   assert.equal(message.split("\n").length,2);
@@ -107,6 +138,38 @@ function setup(t, mode) {
   }
   return { env, log, storage, restart, data, instance: () => chat, wx, qq, api, issue, login };
 }
+
+for(const channel of ["wx","qq"])test("bound "+channel+" private message unlocks the waiting desktop session only",async t=>{
+  const {wx,qq,api,instance,log,data,login}=setup(t,"shared");
+  const device=Math.floor(Date.now()/1000).toString(16)+randomBytes(32).toString("hex");
+  const code=device.slice(0,8)+createHash("sha256").update("Alex device "+device).digest("hex").slice(0,32);
+  const text="/approve "+code;
+  const poll=()=>api("login",{device});
+  if(channel==="wx"){
+    await wx(text,{from_user_id:"unbound"});
+    await wx(text,{item_list:[{type:1,text_item:{text},ref_msg:{title:"quoted"}}]});
+  }else{
+    await qq(text);
+    assert.equal((await poll()).status,401);
+    const owner=await login();
+    assert.equal((await owner("save",{revision:"",fields:{nickname:"River"},shareQQ:true})).status,200);
+    await instance().qq.handle({id:"other",author:{user_openid:"unbound"},content:text});
+    await instance().qq.handle({id:"group",author:{user_openid:"friend"},group_openid:"room",content:text});
+  }
+  assert.equal((await poll()).status,401);
+  await (channel==="wx"?wx:qq)(text);
+  assert.match(log[channel].at(-1),/Device approved/);
+  assert.equal((await api("login",{device:device.slice(0,8)+"0".repeat(64)})).status,401);
+  const accepted=await poll();
+  assert.equal(accepted.status,200);
+  const cookie=accepted.headers.get("Set-Cookie").split(";")[0];
+  assert.equal((await api("read",{},cookie)).status,200);
+  assert.equal((await api("logout",{devices:true},cookie)).status,200);
+  await (channel==="wx"?wx:qq)(text);
+  assert.equal((await poll()).status,401);
+  assert.equal(log.calls.length,0);
+  assert.ok(!JSON.stringify([...data]).includes(code));
+});
 
 test("web surface exposes only the profile page and bounded same-origin operations", async t => {
   const { api, env, log } = setup(t);

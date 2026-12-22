@@ -1,5 +1,11 @@
 # Candidate changelog
 
+## Unreleased
+
+- Fix device approval in WeChat and QQ private chats. Only standalone text commands qualify. Keep them out of storage and model requests.
+- Show the remaining approval time and allow retries after expiry. Workers running RC.27 or earlier need an upgrade for device approval. One-time links still work.
+- Keep one update button in the header. Show the linked Cloudflare deployment and production version until dismissed, with retry and sign-in options on failure.
+
 ## 0.6.3-rc.27 · 2026-12-22
 
 - Open the daily console after setup and move setup to the overflow menu. Manage settings, profile, chat history and memory in the client.

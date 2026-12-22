@@ -1,4 +1,6 @@
 import {digest} from "./archive.js";
+import {readMessage} from "./multimodal.js";
+import {qqTurn} from "./qq-api.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {mkdtempSync,rmSync,readdirSync} from "node:fs";
@@ -10,6 +12,7 @@ import {openStore} from "./selfhost.js";
 const credentials={base:"https://model.invalid/v1",key:"example-key",model:"demo"};
 const choice={nickname:"Sky",style:styles[0][0],level:levels[0][0]};
 const message=(content,user_openid="test_owner")=>({id:crypto.randomUUID(),author:{user_openid},content});
+const incoming=(channel,text)=>channel==="wx"?readMessage([{type:1,text_item:{text}}]):qqTurn(message(text),[]).input;
 
 async function fixture(t,reader){
   const root=mkdtempSync(join(tmpdir(),"alex-one-"));
@@ -478,7 +481,7 @@ for(const channel of ["wx","qq"])test("device approval requires the bound "+chan
   assert.ok(!(await poll()).ticket);
   const sent=[];
   chat.send=async(_,msg)=>{sent.push(msg);return "ok"};
-  await chat.processMessage(state,{text},"verify-device",{},profile);
+  await chat.processMessage(state,incoming(channel,text),"verify-device",{},profile);
   assert.match(sent[0],/approved/);
   assert.equal(prompts.length,1);
   assert.ok(!JSON.stringify(await runtime.db.get("state")).includes(code));
@@ -503,7 +506,7 @@ for(const channel of ["wx","qq"])test("desktop consent and revocation through "+
   const text="/approve "+code;
   const sent=[];
   chat.send=async(_,msg)=>{sent.push(msg);return "ok"};
-  await chat.processMessage(state,{text},"desktop-new",{},profile);
+  await chat.processMessage(state,incoming(channel,text),"desktop-new",{},profile);
   assert.match(sent[0],/approved/);
   assert.ok(!JSON.stringify(await runtime.db.get("state")).includes(code));
   const {session}=await go("poll",id);

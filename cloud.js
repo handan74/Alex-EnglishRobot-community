@@ -79,7 +79,8 @@ export function cloudControl(root,code=root){
       const {origin,current}=found?{origin:found.report.profileOrigin,current:found.live.current}:
         await production((await checkedTarget(file)).target,true);
       if(snapshot()!==stamp)fail("cloudChanged");
-      return {origin,stamp,upgrade:rank(current)<rank("0.6.3-rc.27")};
+      // RC.27 has the device API but its inbound privacy filter rejects /approve.
+      return {origin,stamp,upgrade:rank(current)<=rank("0.6.3-rc.27")};
     },
     currentSettings(stamp){
       try{return snapshot()===stamp}catch{return false}

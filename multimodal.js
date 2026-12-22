@@ -15,7 +15,8 @@ export function readMessage(items, history = []) {
     const caption=items.filter(i=>i?.type===1).map(i=>i.text_item?.text).filter(x=>typeof x==="string").join("\n").trim();
     const voice=items.find(i=>i?.type===3)?.voice_item?.text;
     const quoted=ref?.message_item;
-    protect(input, input.voice ? voice : caption, [voice,caption,ref?.title,quoted?.text_item?.text,quoted?.voice_item?.text]);
+    protect(input, input.voice ? voice : caption, [voice,caption,ref?.title,quoted?.text_item?.text,quoted?.voice_item?.text],
+      !ref && items.length===1 && items[0]?.type===1);
   }
   if (input && items.some(i => i?.type !== 1)) input.mixed = true;
   if (!ref || input?.error) return input;

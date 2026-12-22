@@ -112,7 +112,12 @@ test("isolated CLI exercise covers first install, refusal, upgrade, model switch
     await assert.rejects(cloud.execute({op:"cloudUpdate",confirm:"wrong"}));
     await cloud.execute({op:"cloudUpdate",confirm:first.name,extras:{companion:true,profileOrigin:"https://test.invalid",shared:true},domainConsent:true});
     assert.equal((await cloud.execute({op:"cloudList"})).settings.companion,true);
+    const deployed=state();
+    writeFileSync("state.json",JSON.stringify({...deployed,tag:"alex-0.6.3-rc.27"}));
+    assert.equal((await cloud.settingsTarget()).upgrade,true);
+    writeFileSync("state.json",JSON.stringify({...deployed,tag:"alex-0.6.3-rc.28"}));
     const settingsTarget=await cloud.settingsTarget();
+    writeFileSync("state.json",JSON.stringify(deployed));
     assert.equal(settingsTarget.origin,"https://test.invalid");
     assert.equal(settingsTarget.upgrade,false);
     assert.equal(cloud.currentSettings(settingsTarget.stamp),true);

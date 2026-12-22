@@ -121,12 +121,18 @@ $("qqScan").onclick=async()=>{
     $("qqScanHint").textContent="扫码已确认。请核对设置，点击下方按钮完成网关验证。";
   }catch(e){if(epoch===scanEpoch){clearQQ();showError(e)}}
 };
-let approval;
-function clearSecrets(){
-  resetCheckDecision();
+let approval,approvalTimer;
+function clearApproval(){
+  clearInterval(approvalTimer);
   if(approval)desktop("cancel",{request:approval}).catch(()=>{});
   approval=null;
   $("deviceChallenge").replaceChildren();
+  $("deviceChallenge").hidden=true;
+}
+function clearSecrets(){
+  resetCheckDecision();
+  clearApproval();
+  $("ticketLogin").open=false;
   $("sameSecret").value="";
   clearQQ();
   for(const name of ["secret","accessKey","ticket","pin","confirmTarget"])$(name).value="";
@@ -322,7 +328,6 @@ function render(current){
   $("daily").hidden=!daily;
   document.querySelector("main").hidden=daily;
   $("viewMode").textContent=daily?"安装与配置":"返回日常管理";
-  $("workerUpdate").hidden=!state.cloud;
   $("manager").hidden=!managed;
   if(daily)$("platformTitle").textContent=(config.remote?"自有服务器 · ":"")+(state.settings?.nickname||state.choice?.nickname||"Alex")+" · 日常管理";
   dailyView();
@@ -390,8 +395,12 @@ for(const name of ["qq","wechat"])$(name).onclick=()=>{
 for(const b of $("routes").children)b.onclick=()=>{
   if(b.dataset.view==="desktop")return configure(channel);
   if(b.dataset.view==="host")return hostPage(0);
-  $("cloudNote").textContent=state.cloud?"读取已登录账户，重新核对当前部署。":"登录后先查找已有的 Alex。新建需先接入微信，模型服务单独计费。";
-  show("cloud","Cloudflare Workers",state.cloud?null:choosePlace);
+  const linked=state.deployment?.linked;
+  $("cloudNote").textContent=linked?"使用本机已登录的 Cloudflare 账户核对当前 Worker 的身份、生产版本和平台配置。不会修改或升级机器人。":
+    state.cloud?"读取已登录账户，重新核对当前部署。":"登录后先查找已有的 Alex。新建需先接入微信，模型服务单独计费。";
+  $("cloudLogin").textContent=linked?"重新登录 Cloudflare":"登录 Cloudflare";
+  $("cloudList").textContent=linked?"重新核对":lookupLabel;
+  show("cloud",linked?"核对部署":"Cloudflare Workers",state.cloud?null:choosePlace);
   watchTools("cloudCheck");
 };
 let hostStep=0,linkSession,linkTimer,sshJob;
@@ -490,6 +499,7 @@ task("hostNext",async()=>{
   linkTimer=setTimeout(()=>checkSSH(current),500);
 });
 window.addEventListener("pagehide",endLink);
+const lookupLabel=$("cloudList").textContent;
 let toolTimer,toolView=0;
 function stopToolWatch(){
   clearTimeout(toolTimer);
@@ -526,6 +536,38 @@ async function watchTools(op){
   catch(e){result={phase:"failed",error:e.message}}
   if(view!==toolView||!box.open||$("cloud").hidden)return;
   if(renderTools(result))toolTimer=setTimeout(()=>watchTools("cloudProgress"),700);
+  else if(result.phase==="ready"&&state.deployment?.linked)await verifyLinked("cloudInspect",view);
+}
+async function verifyLinked(op,view){
+  const target=state.deployment.target;
+  const current=()=>view===toolView&&box.open&&!$("cloud").hidden;
+  $("cloudActions").hidden=true;
+  $("toolTitle").dataset.state="checking";
+  $("toolTitle").textContent=op==="cloudLogin"?"正在登录并核对部署…":"正在核对部署…";
+  $("toolHint").textContent=target;
+  $("toolBar").hidden=false;
+  try{
+    const result=await control(op);
+    if(!current())return;
+    if(!result.linked||result.target!==target||state.deployment?.target!==target)throw Error(messages.cloudChanged);
+    deployment=result;
+    render(state);
+    $("toolTitle").dataset.state="ready";
+    $("toolTitle").textContent="部署核对通过";
+    $("toolHint").textContent=[target,"生产版本 · "+(result.current||"未标记版本"),
+      "微信已配置 · QQ "+(result.qq?"已配置":"未配置"),"实际收发请在私聊中验证。"].join("\n");
+    $("close").textContent="完成";
+  }catch(e){
+    if(!current())return;
+    deployment=null;
+    render(state);
+    $("toolTitle").dataset.state="failed";
+    $("toolTitle").textContent="未能核对部署";
+    $("toolHint").textContent=target+"\n"+(e.message===messages.discovery?"请确认登录的是原 Cloudflare 账户，并检查读取权限和网络。":e.message);
+    $("cloudActions").hidden=false;
+  }finally{
+    if(current())$("toolBar").hidden=true;
+  }
 }
 function domain(){
   try{
@@ -746,6 +788,7 @@ async function connectedCloud(result){
 }
 $("newDeployment").onclick=()=>configure("cloudQR");
 for(const op of ["cloudLogin","cloudList"])task(op,async()=>{
+  if(state.deployment?.linked)return verifyLinked(op,toolView);
   const result=await control(op);
   cloudTarget=null;
   if(result.linked)return connectedCloud(result);
@@ -814,6 +857,7 @@ $("deviceUpgrade").onclick=()=>{
 task("private",async()=>{
   $("deviceUpgrade").hidden=true;
   $("deviceStart").hidden=false;
+  $("deviceStart").textContent="生成确认指令";
   $("deviceInfo").textContent=state.persist?"本次授权保存在受限的本机或服务器存储中。":"临时运行只保留到本次进程结束。";
   if(spaceKey){
     try{
@@ -836,7 +880,7 @@ task("private",async()=>{
     if(!verified.origin)throw Error(state.deployment?.linked?"当前部署尚未启用私人网页。请先为原部署配置 HTTPS 地址。":"请先在「管理部署」配置私人网页的 HTTPS 地址。");
     $("deviceUpgrade").hidden=!verified.upgrade;
     $("deviceStart").hidden=!!verified.upgrade;
-    $("deviceInfo").textContent="已核对 "+verified.origin+"。"+(verified.upgrade?"当前云端版本需要升级才能记住设备。也可以用未打开的登录链接临时进入。":"授权凭据保存在本机受限文件中。");
+    $("deviceInfo").textContent="已核对 "+verified.origin+"。"+(verified.upgrade?"当前机器人需要升级才能接收设备确认指令。也可在私聊发送 /setting，复制未打开的登录链接，在下方临时登录。":"授权凭据保存在本机受限文件中。");
   }
   if(!$("deviceStart").hidden&&(state.cloud||state.persist))$("deviceInfo").textContent+=" 授权本设备最多 90 天，再次绑定会替换原设备。可在设置中撤销。";
   show("loginBox","验证身份");
@@ -854,11 +898,30 @@ task("refreshQQ",async()=>{
   box.close();notice($("runtimeNote"),"已更新同一 QQ 应用的凭据。",true);
 });
 task("deviceStart",async()=>{
+  clearApproval();
+  $("ticketLogin").open=false;
   const {id,code}=await desktop("start");
   approval=id;
-  const box=$("deviceChallenge");
-  box.hidden=false;
-  box.replaceChildren("请在两分钟内发到绑定的微信或 QQ 私聊，确认后会自动打开设置。不要转发他人提供的指令。",commandCopy("/approve "+code,"复制设备确认指令"));
+  $("deviceStart").hidden=true;
+  const challenge=$("deviceChallenge"),status=document.createElement("strong"),hint=document.createElement("small");
+  const until=Date.now()+120000;
+  challenge.hidden=false;
+  hint.textContent="将下方指令单独发送到已绑定的微信或 QQ 私聊。确认后自动打开设置。只发送自己生成的指令。";
+  challenge.replaceChildren(status,hint,commandCopy("/approve "+code,"复制设备确认指令"));
+  function failed(e){
+    if(approval!==id)return;
+    clearApproval();
+    $("deviceStart").hidden=false;
+    $("deviceStart").textContent="重新生成确认指令";
+    showError(e);
+  }
+  function tick(){
+    const seconds=Math.ceil((until-Date.now())/1000);
+    if(seconds<=0)return failed(Error(messages.deviceExpired));
+    status.textContent="等待私聊确认 · 剩余 "+seconds+" 秒";
+  }
+  approvalTimer=setInterval(tick,1000);
+  tick();
   async function check(){
     if(approval!==id)return;
     try{
@@ -868,16 +931,16 @@ task("deviceStart",async()=>{
       approval=null;
       sessionStorage.privateToken=result.session;
       $("details").close();showSpace();
-    }catch(e){if(approval===id)showError(e)}
+    }catch(e){failed(e)}
   }
   setTimeout(check,1300);
 });
+$("ticketLogin").ontoggle=$("ticket").oninput=()=>notice($("ticketFeedback"),"");
 task("login",async()=>{
   const ticket=$("ticket").value.match(/ALX1[a-f0-9]{48}/)?.[0];
-
-  if(!ticket)throw Error("请粘贴完整的一次性凭证。");
+  if(!ticket)return notice($("ticketFeedback"),"请粘贴完整的一次性凭证。");
   const res=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json","X-Admin":sessionStorage.admin},body:JSON.stringify({ticket})});
-  if(!res.ok||!res.headers.get("X-Private"))throw Error("登录未完成，请检查凭证是否已过期或使用。");
+  if(!res.ok||!res.headers.get("X-Private"))return notice($("ticketFeedback"),"登录未完成，请检查凭证是否已过期或使用。");
   sessionStorage.privateToken=res.headers.get("X-Private");
 
   $("ticket").value="";
@@ -1214,7 +1277,7 @@ init().then(async()=>{
   window.addEventListener("server-connected",()=>{config.pairedServer=true;open()});
   document.addEventListener("close",()=>setTimeout(announce,0),true);
   document.addEventListener("visibilitychange",announce);
-  $("workerUpdate").onclick=$("openUpdate").onclick=open;
+  $("openUpdate").onclick=open;
   $("updateLogin").onclick=authorize;
   server.onclick=async()=>{
     if(config.pairedServer){

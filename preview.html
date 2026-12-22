@@ -150,6 +150,7 @@ section{padding:24px 20px}footer{padding:13px 4px;gap:5px}#chat{min-height:550px
 #cloud .hint{display:grid;gap:5px;padding:16px 18px}
 #toolTitle{font-size:16px}#toolBar{width:100%;height:6px;accent-color:var(--accent);margin-top:8px}
 #toolTitle[data-state=failed]{color:var(--danger)}#toolTitle[data-state=ready]{color:var(--link)}
+#toolHint{white-space:pre-line;line-height:1.65}
 #cloudActions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
 #cloudActions button{flex:1 1 165px;min-height:48px;font-size:15px;padding:11px}
 #details #cloudNote{margin:10px 0 0}
@@ -380,7 +381,7 @@ body:has(#daily:not([hidden])) #manager h2{font-size:16px}
 <div id="manager" hidden>
 <div class="heading"><div><h2 id="runtimeTitle"></h2><small id="running"></small></div>
 <div class="row"><button id="toggle"></button><button id="prefs">运行设置</button><button id="more" popovertarget="moreActions" aria-label="更多管理操作" title="更多管理操作">•••</button>
-<div id="moreActions" popover><button id="viewMode">安装与配置</button><button id="workerUpdate" hidden>检查更新</button></div></div></div>
+<div id="moreActions" popover><button id="viewMode">安装与配置</button></div></div></div>
 <small id="planRuntime" hidden></small><div id="runtimeNote" class="message" role="status"></div></div>
 <div id="daily" hidden>
 <div id="gate"><div><img alt="" src="data:image/jpeg;base64,@@portrait@@"><h2 id="gateTitle">机器人设置</h2><p id="gateInfo" role="status"></p><button id="private" class="primary">验证身份</button></div></div>
@@ -601,8 +602,9 @@ npm run server</code></div>
 <button id="deviceUpgrade" class="primary wide" hidden>检查机器人更新</button>
 <button id="deviceStart" class="primary wide">生成确认指令</button>
 <div id="deviceChallenge" hidden></div>
-<details><summary>已有一次性凭证</summary>
+<details id="ticketLogin"><summary>已有一次性凭证</summary>
 <label class="field" for="ticket">粘贴 5 分钟内未使用的登录链接或凭证</label><input id="ticket" type="password" autocomplete="off">
+<div id="ticketFeedback" class="message" role="status"></div>
 <button class="primary wide" id="login">验证并进入设置</button></details></div>
 <div id="successBox" hidden><p id="result"></p>
 <div class="chatCheck"><strong><img id="verifyIcon" alt=""><span id="verifyWhere"></span></strong>

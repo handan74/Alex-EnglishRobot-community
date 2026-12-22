@@ -278,7 +278,7 @@ try{
 
   // Reproduce first login on a device without an installation record.
 
-  let linked=false;
+  let linked=false,inspectFailure=false;
   const {diagnostics}=await import(pathToFileURL(join(app,"cloud-discovery.js")));
   const {inspectRoutes}=await import(pathToFileURL(join(app,"diagnostics.js")));
   const cloudReport={...diagnostics([{type:"ai",name:"AI"}]),linked:true};
@@ -291,6 +291,10 @@ try{
     const reply=json=>route.fulfill({json});
     if(data.op==="status")return reply(linked?{cloud:true,deployment:{linked,legacy,target:match.target}}:{});
     if(data.op==="cloudCheck")return reply({phase:"ready",version:"fixture"});
+    if(linked&&["cloudInspect","cloudList","cloudLogin"].includes(data.op)){
+      if(inspectFailure)return route.fulfill({status:400,json:{reason:"discovery"}});
+      return reply({target:match.target,linked,qq:true,current:"0.6.3-rc.27"});
+    }
     if(data.op==="cloudLogin")return reply({accounts:[],matches:[match]});
     if(data.op==="cloudLink"){
       assert.equal(data.ticket,match.ticket);
@@ -315,6 +319,8 @@ try{
   await page.screenshot({path:join(app,"..","..","linked.png")});
   assert.equal(await page.locator("#viewMode").isVisible(),false);
   await page.click("#more");
+  assert.equal(await page.locator("#moreActions button").count(),1);
+  assert.equal(await page.locator("#workerUpdate").count(),0);
   await page.click("#viewMode");
   await page.waitForSelector("main");
   await page.goto("about:blank");await page.goto(server.authorize());
@@ -330,8 +336,24 @@ try{
   assert.equal(await page.locator("#checkAll").isVisible(),false);
   console.log("PASS cloud media defaults shown without configuration prompts or automatic paid tests");
   await page.click("#checkClose");
-  await page.click("#more");
-  await page.click("#workerUpdate");
+  await page.click("#prefs");
+  await page.getByText("部署核对通过",{exact:true}).waitFor();
+  assert.equal(ops.at(-1),"cloudInspect");
+  assert.ok((await page.innerText("#toolHint")).includes(match.target));
+  assert.match(await page.innerText("#toolHint"),/0\.6\.3-rc\.27[\s\S]*QQ 已配置/);
+  assert.equal(await page.isVisible("#details[open]"),true);
+  await page.click("#close");
+  inspectFailure=true;
+  await page.click("#prefs");
+  await page.getByText("未能核对部署",{exact:true}).waitFor();
+  assert.doesNotMatch(await page.innerText("#running"),/已核对部署/);
+  inspectFailure=false;
+  await page.click("#cloudList");
+  await page.getByText("部署核对通过",{exact:true}).waitFor();
+  assert.equal(ops.at(-1),"cloudList");
+  await page.click("#close");
+  console.log("PASS read-only deployment verification stays open, clears stale results and retries");
+  await page.click("#openUpdate");
   await page.evaluate(()=>window.mockUpdate("current"));
   await page.waitForSelector("#updateNext");
   assert.equal(ops.at(-1),legacy?"cloudOriginal":"cloudVersion");
@@ -359,12 +381,13 @@ try{
   }
   console.log("PASS local/SSH saved installs open management without rebinding or resuming");
 
-  let trusted=false,learning=true,reads=0,lists=0;
+  let trusted=false,learning=true,reads=0,lists=0,expired=true,upgrade=true;
   await page.route("**/control",r=>r.fulfill({json:{cloud:true,deployment:{target,linked:true,legacy}}}));
   await page.route("**/desktop",r=>{
     const {op}=r.request().postDataJSON();
-    if(op==="prepare")return r.fulfill({json:{origin:"https://test.invalid"}});
+    if(op==="prepare")return r.fulfill({json:{origin:"https://test.invalid",upgrade}});
     if(op==="start")return r.fulfill({json:{id:"fixture",code:"a".repeat(40)}});
+    if(op==="poll"&&expired)return r.fulfill({status:400,json:{reason:"deviceExpired"}});
     if(op==="poll")trusted=true;
     return r.fulfill({json:trusted?{session:"b".repeat(64)}:{}});
   });
@@ -382,6 +405,21 @@ try{
   await page.setViewportSize({width:1266,height:824});
   await page.goto("about:blank");await page.goto(server.authorize());
   await page.click("#private");
+  await page.waitForSelector("#deviceUpgrade");
+  assert.equal(await page.isVisible("#deviceStart"),false);
+  await page.click("#close");
+  upgrade=false;
+  await page.click("#private");
+  await page.click("#ticketLogin summary");
+  await page.click("#login");
+  await page.waitForSelector("#ticketFeedback:not(:empty)");
+  await page.click("#deviceStart");
+  await page.waitForSelector("#deviceChallenge code");
+  assert.match(await page.innerText("#deviceChallenge"),/等待私聊确认/);
+  assert.equal(await page.isVisible("#ticketFeedback"),false);
+  await page.getByText("重新生成确认指令",{exact:true}).waitFor();
+  assert.equal(await page.locator("#deviceChallenge code").count(),0);
+  expired=false;
   await page.click("#deviceStart");
   await page.waitForSelector("#deviceChallenge code");
   const inner=page.frameLocator("#workspace");

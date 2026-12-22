@@ -132,7 +132,8 @@ export function qqTurn(msg, history) {
   if (msg.message_type === 103 || ref || msg.msg_elements?.length) input.quote = quoted(msg, history, ref);
   if (!input.error && !input.image && !input.voice && !input.pdf && !input.text) input.error = "Could you add a question or a little more detail?";
   protect(input,input.voice ? files[0].asr_refer_text : msg.content, [msg.content,
-    ...(Array.isArray(msg.msg_elements)?msg.msg_elements.flatMap(p=>[p?.content,p?.attachments?.[0]?.asr_refer_text]):[])]);
+    ...(Array.isArray(msg.msg_elements)?msg.msg_elements.flatMap(p=>[p?.content,p?.attachments?.[0]?.asr_refer_text]):[])],
+    !input.quote && !files.length && !msg.msg_elements?.length && (msg.message_type??0)===0);
   const source = { id: msg.id, itemId, type: input.image ? 2 : input.voice ? 3 : 1 };
   return { input, source, id: JSON.stringify([msg.id, itemId || msg.msg_seq || 0]) };
 }
