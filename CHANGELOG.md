@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Open Daily management on a dashboard with model usage, charges and connection status. Keep the sidebar when browsing memory, profile and backups. Preserve unsaved profile edits between views and coalesce concurrent reads. The Windows build still uses WebView2, with browser shortcuts and default menus disabled.
+- Merge the two server routes, keep the active robot border visible on hover and split news preferences into twelve sections. Additional public search topics require separate opt-in.
+
+- Plan research and reminders in private chat. Preview public terms, confirm on either linked channel, track new developments or schedule sourced briefings. Optional provider search requires explicit consent. Existing direct reminders continue to work.
+
+- Play the fixed MP3 sample from the feature check, choose an independent voice, and see the last speech delivery stage for each channel. Expanded English and Chinese requests work in desktop and server mode.
+- Manage existing servers over SSH. Pause an instance, retain it for later or confirm permanent removal after a scoped preview. Guard linked deployments and shared resources.
+
+- Offer separate photo and audio permissions after successful setup checks. Reuse unchanged passing results during a short repair session. Show the latest live check in daily management.
+
+- Give each robot a management name and show its hosting type on the card and dashboard. Renaming keeps the chat persona and deployment intact.
+
+- Put diagnostics next to the guide and updates. Switch directly between daily management and setup. Keep the platform bar in setup and show pending QQ pairing in daily management.
+
+- Fix WeChat and QQ setup buttons on configured installations. Add an independent robot or return to the current connection, and switch between robots without replacing the original configuration.
+
 - Fix device approval in WeChat and QQ private chats. Only standalone text commands qualify. Keep them out of storage and model requests.
 - Show the remaining approval time and allow retries after expiry. Workers running RC.27 or earlier need an upgrade for device approval. One-time links still work.
 - Keep one update button in the header. Show the linked Cloudflare deployment and production version until dismissed, with retry and sign-in options on failure.

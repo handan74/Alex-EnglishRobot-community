@@ -9,6 +9,8 @@
   "think": false,
   "speaking": false,
   "workersAI": false,
+  "initialAudio": false,
+  "initialVision": false,
   "audioModel": "",
   "pdfModel": "",
   "visionModel": "",

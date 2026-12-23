@@ -152,6 +152,7 @@ async function init(){
     sessionStorage.removeItem("privateToken");
   }
   config=await api("init");
+  if(config.remote&&pairedChannel==="manage")config.manageServer=true;
   if(config.remote&&pairedChannel==="update"){
     config.updateLink=true;
     pairedChannel=null;

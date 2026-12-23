@@ -3,6 +3,7 @@ import { beijingDate } from "./profile.js";
 import { record } from "./dialogue.js";
 import { ensureSchedule } from "./channels.js";
 import { affinity, candidates, topics as interests, rhythm } from "./discovery.js";
+import { publicTopic } from "./research.js";
 import { decide } from "./outreach.js";
 
 const minute = 60000, hour = 60*minute, day = 24*hour;
@@ -12,12 +13,18 @@ const defaults = {enabled:true, WeChat:true, QQ:true, follow:true, news:true, te
   cars:true,more:true,explore:true,adaptive:true,smart:true};
 function choices(saved,ai){
   const values={...defaults,...saved.values};
+  // Old "more" applied to all eight additional sections.
+  for(const topic of Object.keys(interests))values[topic]??=values.more;
+  values.custom??=[];
   if(!ai)values.smart=false;
   return values;
 }
 
 export function validChoices(values) {
-  return values && Object.keys(values).length===Object.keys(defaults).length &&
+  return !!values && Object.keys(values).every(k=>Object.hasOwn(defaults,k)||
+    Object.hasOwn(interests,k)&&typeof values[k]==="boolean"||k==="custom"&&
+    Array.isArray(values.custom)&&values.custom.length<=20&&values.custom.every(publicTopic)&&
+    new Set(values.custom.map(v=>v.toLowerCase())).size===values.custom.length) &&
     Object.keys(defaults).every(k=>typeof values[k]==="boolean") &&
     (!values.enabled || values.WeChat || values.QQ);
 }
@@ -27,7 +34,7 @@ export async function companionStatus(storage,state,peer,now=Date.now(),ai=true)
   const values=choices(saved,ai);
   const quiet = Math.max(state.quietUntil||0,peer?.quietUntil||0);
   const waiting = (saved.at || 0) > Math.max(lastChat(state),lastChat(peer));
-  return {values, ai, waiting, quietUntil:quiet>now?quiet:0, unconfirmed:!!saved.unconfirmed,
+  return {values, customTopics:true, ai, waiting, quietUntil:quiet>now?quiet:0, unconfirmed:!!saved.unconfirmed,
     revision:digest([state.scope,values,quiet])};
 }
 

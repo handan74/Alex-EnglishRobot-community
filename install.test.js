@@ -152,13 +152,17 @@ test("isolated CLI exercise covers first install, refusal, upgrade, model switch
     rmSync(".alex-local/target.json");
     listed=[];
     const {accounts}=await cloud.execute({op:"cloudList"});
-    await cloud.prepare({account:accounts[0].id,extras:{speechModel:"speech",voice:"example"},
+    await cloud.prepare({account:accounts[0].id,extras:{speechModel:"speech",voice:"example",initialVision:true,initialAudio:true},
       services:{image:{base:"https://art.invalid/v1",key:"media-fixture",model:"example",consent:true}}},()=>({API_BASE:"https://example.invalid/v1",MODEL:"demo",API_KEY:"fixture"}),()=>({}));
     const {target}=cloud.bind({OWNER:"owner",WX_TOKEN:"demo",BINDING_ID:"example",WX_ORIGIN:"https://ilinkai.weixin.qq.com"});
     await assert.rejects(cloud.execute({op:"cloudDeploy",confirm:"wrong"}));
     assert.equal((await cloud.execute({op:"cloudDeploy",confirm:target})).deployed,target);
     const inspected=await cloud.execute({op:"cloudInspect"});
     assert.equal(inspected.settings.speechModel,"speech");
+    assert.equal(inspected.settings.initialVision,true);
+    assert.equal(inspected.settings.initialAudio,true);
+    assert.equal(makeConfig(inspected.settings).vars.ALEX_INITIAL_AUDIO,"on");
+    assert.equal(makeConfig(inspected.settings).vars.ALEX_INITIAL_VISION,"on");
     assert.deepEqual(inspected.independent,["image"]);
     assert.doesNotMatch(JSON.stringify(inspected)+readFileSync(".alex-local/settings.json","utf8"),/media-fixture/);
     await assert.rejects(cloud.execute({op:"cloudQQ",confirm:target}));
@@ -336,4 +340,76 @@ test("GUI installation rejects changed dependency files and unrelated directorie
     writeFileSync(file,original);
   }
   assert.equal(calls,0);
+});
+
+test("lifecycle · cloud verification protects linked identities, changed deployments, shared resources and domains",async t=>{
+  const {cloudLife}=await import("./cloud-life.js");
+  const account="1".repeat(32),id="2".repeat(32),marker="INSTALL_"+"A".repeat(24),name="alex-"+"a".repeat(24);
+  const ref={account,name,marker};
+  let revision="3".repeat(32),stopped=false,candidate,number=1;
+  const requests=[],routes=[],refs={domains:[],workers:[],durable_objects:[],queues:[],dispatch_namespace_outbounds:[]};
+  const bindings=on=>[
+    {name:"CHAT",type:"durable_object_namespace",class_name:"EnglishChat",namespace_id:"6".repeat(32)},
+    {name:"ALEX_EDITION",type:"plain_text",text:makeConfig().vars.ALEX_EDITION},
+    ...[marker,"WX_TOKEN","WX_ORIGIN","BINDING_ID","OWNER","API_KEY","MODEL","API_BASE","QQ_CONFIG"].map(name=>({name,type:"secret_text"})),
+    ...(on?[{name:"ALEX_STOPPED",type:"plain_text",text:"on"}]:[])
+  ];
+  const run=async(args,input,a)=>{
+    assert.equal(a,account);
+    if(args[0]==="auth")return JSON.stringify({type:"oauth",token:"test-only-token"});
+    if(args[0]==="deployments")return JSON.stringify({versions:[{version_id:revision,percentage:100}]});
+    if(args[1]==="view")return JSON.stringify({id:args[2],annotations:{"workers/tag":"alex-0.6.3-rc.33"},resources:{bindings:bindings(args[2]===revision?stopped:!stopped)}});
+    if(args[1]==="deploy"){assert.equal(args[2],candidate+"@100%");revision=candidate;stopped=!stopped;number++;return}
+    throw Error("Unexpected command");
+  };
+  const ops={run,accounts:async()=>[{id:account}]};
+  t.mock.method(globalThis,"fetch",async(url,options)=>{
+    assert.equal(options.redirect,"error");
+    assert.equal(options.headers.Authorization,"Bearer test-only-token");
+    const base="https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/";
+    assert.ok(url.startsWith(base));
+    const path=url.slice(base.length);
+    requests.push([options.method,path]);
+    const ok=result=>Response.json({success:true,result});
+    if(options.method==="DELETE"){
+      assert.equal(path,"workers/"+id);
+      return ok(null);
+    }
+    if(path==="workers/"+name)return ok({name,id,references:refs});
+    if(path==="services/"+name+"/environments/production/routes?show_zonename=true")return ok(routes);
+    if(path==="workers/"+id+"/versions/latest"){
+      if(options.method==="GET")return ok({id:revision,number});
+      assert.equal(options.method,"PATCH");
+      assert.deepEqual(JSON.parse(options.body).env,{ALEX_STOPPED:stopped?null:{type:"plain_text",text:"on"}});
+      candidate=crypto.randomUUID();
+      return ok({id:candidate,number:number+1});
+    }
+    throw Error("Unexpected API path");
+  });
+  const runLife=(action,stamp)=>cloudLife(ref,action,stamp,ops);
+  for(const wrong of [{...ref,linked:true},{...ref,legacy:true},{...ref,marker:"INSTALL_"+"B".repeat(24)}]){
+    await assert.rejects(cloudLife(wrong,"destroy",null,ops));
+  }
+  const preview=await runLife("destroy");
+  assert.equal(preview.qq,true);
+  for(const rows of [routes,refs.domains,refs.workers,refs.durable_objects]){
+    rows.push("protected");await assert.rejects(runLife("destroy",preview),{reason:"sharedBot"});rows.pop();
+  }
+  revision=crypto.randomUUID();
+  await assert.rejects(runLife("destroy",preview),{reason:"cloudChanged"});
+  assert.ok(requests.every(([method])=>method==="GET"));
+  for(const next of [true,false]){
+    const plan=await runLife("toggle");
+    assert.equal((await runLife("toggle",plan)).stopped,next);
+  }
+  await runLife("destroy",await runLife("destroy"));
+  assert.deepEqual(requests.filter(([method])=>method==="DELETE"),[["DELETE","workers/"+id]]);
+});
+
+test("lifecycle · suspended Worker ignores alarms and scheduled tasks",async()=>{
+  const {EnglishChat}=await import("./worker.js");
+  const chat=new EnglishChat({storage:{}},{ALEX_STOPPED:"on"});
+  assert.equal((await chat.fetch(new Request("https://internal/tick"))).status,204);
+  await chat.alarm();
+  assert.equal(chat.running,false);
 });

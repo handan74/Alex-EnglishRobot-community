@@ -7,7 +7,7 @@ $project=(Resolve-Path "$PSScriptRoot\../..").Path
 Set-Location -LiteralPath $project
 $cache=Join-Path $project 'dist/desktop-build'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
-$version='0.6.3-rc.27'
+$version='0.6.3-rc.35'
 $source=Join-Path $project "dist/alex-community-$version.zip"
 $target=Join-Path $project "dist/Alex-Community-$version-win-x64.exe"
 function Assert-PackageHash($file,$sha){
@@ -24,7 +24,7 @@ function Assert-SignedBinary($file,$company){
   if($signed.Status -ne 'Valid' -or $signed.SignerCertificate.Subject -notmatch $company){throw "Unexpected signature: $file"}
 }
 function Assert-NativeSuccess { if($LASTEXITCODE -ne 0){throw "Tool exit code $LASTEXITCODE"} }
-Assert-PackageHash $source 'e1fe75dcc1afb341bafe9448a6e34b95a4183426b5eb7b63ef367d94881ff703'
+Assert-PackageHash $source 'eee2519a3ff4bb23f02328f4b9e85af498a023125a0db7cba3fa1e3a7bea0533'
 $node=Get-DesktopInput node.zip 'https://nodejs.org/dist/v24.15.0/node-v24.15.0-win-x64.zip' 'cc5149eabd53779ce1e7bdc5401643622d0c7e6800ade18928a767e940bb0e62'
 $sdk=Get-DesktopInput webview.zip 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg' 'EF128016DD1E51C59178C827ED5B8AA3322C57AFA8675D930F8109505542AD74'
 $installer=Join-Path $cache 'webview-install.exe'
@@ -87,3 +87,10 @@ $sum=(Get-FileHash -LiteralPath $target).Hash.ToLowerInvariant()+'  '+[IO.Path]:
 Set-Content -LiteralPath "$target.sha256" -Value $sum -Encoding ascii
 Write-Output $sum
 Write-Output "Bundled files: $($files.Count)"
+$started=[DateTime]::UtcNow
+$smoke=Start-Process -FilePath $target -ArgumentList '--self-test' -WindowStyle Hidden -PassThru
+if(!$smoke.WaitForExit(120000) -or $smoke.ExitCode -ne 0){throw 'Desktop self-test failed. Previous versions retained.'}
+$passed=Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter "AlexDesktop-test-$($smoke.Id) *" |
+  Where-Object { !$_.LinkType -and $_.CreationTimeUtc -ge $started.AddSeconds(-2) -and (Test-Path -LiteralPath (Join-Path $_.FullName 'pass.txt')) }
+if(!$passed){throw 'Missing desktop test result. Previous versions retained.'}
+& (Join-Path $project 'release/desktop/retain.ps1') -Built $target

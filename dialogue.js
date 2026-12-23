@@ -1,5 +1,5 @@
 import { naturalAction } from "./actions.js";
-import { taskRequest } from "./task-input.js";
+import { taskRequest,assistantCue } from "./task-input.js";
 import { directPictureRequest } from "./multimodal.js";
 import { canLearn, terms } from "./memory.js";
 import { beijingDate, containsProfileCode } from "./profile.js";
@@ -30,6 +30,7 @@ export function canGroup(input) {
   return !!text && !input.noStore && !input.fullText && !input.quote && !input.image && !input.pdf && !input.voice && !input.mixed && !input.error &&
     !isWordRequest(text) && !wantsPractice(text) && importText(text)===undefined &&
     !/^\/|[\r\n]|\b(?:avatar|selfie|profile (?:photo|picture))\b|头像|自拍|^(?:yes|no|stop|confirm|cancel|确认|确定|是的|取消|不|否|不用了)(?:\b|[,.!。！ ]|$)/i.test(text) &&
+    !assistantCue(text) && !/^(?:confirm|cancel|确认|取消|按这个来|就这样执行|可以[，,]?执行吧|go ahead|use web search|用模型联网)/i.test(text.trim()) &&
     !taskRequest(text) && !naturalAction(text) && !directPictureRequest(text) && canLearn(text) && !containsProfileCode(input);
 }
 

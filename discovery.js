@@ -1,4 +1,5 @@
 import { cleanText, digest } from "./archive.js";
+import { news, publicTopic } from "./research.js";
 import { feeds, readSection } from "./news.js";
 import { beijingDate } from "./profile.js";
 import { terms } from "./memory.js";
@@ -102,7 +103,16 @@ function publisherScore(past,name){
 
 export async function candidates(state,profile,values,saved,now,seed) {
   const {sources,keywords,scores,exploring,past}=sections(state,profile,values,now,seed);
-  const results=await Promise.all(sources.map(f=>readSection(f,now)));
+  const custom=(values.custom||[]).filter(publicTopic).filter(q=>!Object.entries(topics).some(([t,re])=>
+    (!enabled(t,values)||scores[t]===-1)&&re.test(q)));
+  const requests=sources.map(f=>()=>readSection(f,now));
+  // Only the exact, explicitly entered public topic goes to the fixed news endpoint.
+  // Chat-derived keywords stay local. Keep the existing three-request budget.
+  if(custom.length){
+    const query=custom[(seed>>>8)%custom.length];
+    requests.unshift(()=>news(query,now).then(rows=>rows.map(row=>({...row,topic:"custom"}))).catch(()=>[]));
+  }
+  const results=await Promise.all(requests.slice(0,3).map(run=>run()));
   const seen=new Set(saved.stories||[]);
   const groups=results.map(rows=>rows.flatMap(s=>{
     if(seen.has(s.id)||seen.has(s.headlineId)||!cleanText(s.text))return [];
@@ -112,9 +122,9 @@ export async function candidates(state,profile,values,saved,now,seed) {
     seen.add(s.headlineId);
     seen.add(s.id);
     const overlap=[...terms(lower)].filter(w=>keywords.has(w)).length;
-    const score=overlap*3 + (s.excerpt?1:0) - (now-s.at)/day + publisherScore(past,s.publisher) -
+    const score=overlap*3 + (s.excerpt?1:0) - (now-s.at)/day + publisherScore(past||[],s.publisher) + (s.topic==="custom"?3:0) -
       (saved.publishers||[]).filter(p=>p===digest(s.publisher)).length;
-    return [{...s,score,exploring}];
+    return [{...s,score,exploring:s.topic==="custom"?false:exploring}];
   }).sort((a,b)=>b.score-a.score));
   // Leave room for several publishers, even when one feed is very prolific.
   return groups.flatMap(g=>g.slice(0,2)).sort((a,b)=>b.score-a.score).slice(0,5);

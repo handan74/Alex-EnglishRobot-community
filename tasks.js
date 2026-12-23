@@ -3,6 +3,7 @@ import { hasNonLatinText } from "./language.js";
 import { preferred } from "./companion.js";
 import { WordBook } from "./vocabulary.js";
 import { record } from "./dialogue.js";
+import { research } from "./research.js";
 
 const minute=60000,day=1440*minute,grace=30*minute;
 const date=at=>new Date(at+8*3600000).toISOString().slice(0,10);
@@ -15,7 +16,7 @@ const labels=new Map(Object.entries({喝水:"Drink water",开会:"Join the meeti
 // The authenticated WeChat state (also present for a single QQ installation)
 // is the canonical record. Journal.save commits it with the reply checkpoint.
 // Never carry tasks into a different data space or revoked sharing scope.
-function context(chat,state){
+export function context(chat,state){
   const view=chat.journal?.views.get(state);
   const home=chat.platform==="QQ"?view?.peer:state;
   if(!home?.binding||!view)return {};
@@ -23,7 +24,7 @@ function context(chat,state){
   return {home,key,archive:view?.archive,book:home.taskBooks?.[key]};
 }
 
-function next(plan,now){
+export function next(plan,now){
   if(plan.inMinutes)return now+plan.inMinutes*minute;
   const offset=({tomorrow:1,明天:1,后天:2})[plan.day]||0;
   const target=plan.day?.startsWith("20")?plan.day:date(now+offset*day);
@@ -95,6 +96,23 @@ export async function taskCommand(chat,state,request,input,translate){
       }
       changed.push(job);
     }
+  }else if(request.op==="research"){
+    const {plan,topic}=request,at=next(plan,now);
+    if(!at)return help;
+    const same=book.jobs.find(j=>j.next&&j.kind===topic.kind&&j.query.toLowerCase()===topic.query.toLowerCase()&&j.focus===topic.focus);
+    if(same)return "Already scheduled · Beijing time\n"+describe(same);
+    const job={...topic,id:++book.serial,label:(topic.kind==="watch"?"Watch ":"Briefing on ")+topic.focus+(topic.hosted?" (provider web search)":""),
+      time:plan.time,weekday:plan.weekday,repeat:plan.repeat,next:at};
+    if(job.kind==="watch"||topic.immediate){
+      let start;
+      try{start=await research(chat.env,job,now,{initial:true})}
+      catch{return "I couldn't verify the initial search. Nothing scheduled. Please try again later."}
+      Object.assign(job,start.changes);
+      note=start.text|| (job.kind==="watch"?"I'll only send new developments.":"No relevant results yet.");
+      if(start.partial&&!start.text)note+=" News search unavailable. Only public feeds were checked.";
+    }
+    book.jobs.push(job);
+    changed.push(job);
   }else if(request.op==="add"){
     const {plan}=request, at=next(plan,now);
     if(!at)return help;
@@ -118,7 +136,8 @@ export async function taskCommand(chat,state,request,input,translate){
       note="Removed #"+job.id+". Your other tasks and check-ins are unchanged.";
     }else if(request.op==="move"){
       const plan={repeat:job.repeat,weekday:job.weekday,day:job.next?date(job.next):undefined,...request.plan};
-      if(job.kind!=="reminder"&&(plan.repeat!==1||(job.kind==="words")!==(plan.time<"12:00")))return help;
+      if(names[job.kind]&&(plan.repeat!==1||(job.kind==="words")!==(plan.time<"12:00")))return help;
+      if(job.kind==="watch"&&!plan.repeat)return help;
       const at=next(plan,now);
       if(!at||(!job.next&&!request.plan.day&&plan.repeat===0))return help;
       Object.assign(job,{repeat:plan.repeat,weekday:plan.weekday,time:plan.time,next:at});
@@ -128,7 +147,9 @@ export async function taskCommand(chat,state,request,input,translate){
     }else return help;
   }
   // Leave space for pending delivery and transport fields in the same KV value.
-  if(request.op!=="cancel"&&new TextEncoder().encode(JSON.stringify({...ctx.home.taskBooks,[ctx.key]:book})).length>32768)
+  const books={...ctx.home.taskBooks,[ctx.key]:book};
+  const reserve=Object.values(books).flatMap(b=>b.jobs).filter(j=>j.query).length*2400;
+  if(request.op!=="cancel"&&new TextEncoder().encode(JSON.stringify(books,(k,v)=>k==="seen"||k==="previous"?undefined:v)).length+reserve>32768)
     return "Your task list is full. Remove an old entry with /task cancel and its number first.";
   (ctx.home.taskBooks??={})[ctx.key]=book;
   state.lastChatAt=now;
@@ -152,7 +173,26 @@ async function execute(channel,state,job,archive,now){
   }
   let text="A quick reminder: "+job.label,words,lesson;
   const today=date(now);
-  if(job.kind!=="reminder"){
+  let changes,conversation;
+  if(job.kind==="watch"||job.kind==="brief"){
+    let result;
+    try{result=await research(channel.env,job,now)}
+    catch{
+      const attempts=(job.attempts||0)+1;
+      const retry=now+(attempts===1?2:5)*minute;
+      if(!job.hosted&&attempts<3&&retry<job.next+grace)Object.assign(job,{attempts,retry,at:now,result:"research unavailable"});
+      else finish(job,now,"research unavailable");
+      return channel.save(state);
+    }
+    changes=result.changes;
+    conversation=result.conversation;
+    if(!result.text&&job.kind==="watch"){
+      Object.assign(job,changes);
+      finish(job,now,result.partial?"partial coverage, news search unavailable":"no new developments");
+      return channel.save(state);
+    }
+    text=job.focus+" · "+date(now)+"\n"+(result.text||(result.partial?"News search was unavailable. No updates verified from public feeds.":"No new developments in the sources I checked."));
+  }else if(job.kind!=="reminder"){
     let reason;
     try{
       if(!archive||state.memoryOff)reason=status(archive,state);
@@ -177,6 +217,8 @@ async function execute(channel,state,job,archive,now){
   // Reserve before contacting either platform. A timeout or interrupted
   // checkpoint must never cause another copy of an uncertain delivery.
   const at=job.next,attempts=(job.attempts||0)+1;
+  const original=changes&&{seen:job.seen,previous:job.previous};
+  if(changes)Object.assign(job,changes);
   finish(job,now,"delivery unconfirmed");
   await channel.save(state);
   let id;
@@ -186,12 +228,13 @@ async function execute(channel,state,job,archive,now){
     if(error?.rejected===true){
       job.result="rejected by "+channel.platform;
       const retry=now+(attempts===1?1:3)*minute;
-      if(attempts<3&&retry<at+grace)Object.assign(job,{next:at,retry,attempts});
+      if(attempts<3&&retry<at+grace)Object.assign(job,original,{next:at,retry,attempts});
       await channel.save(state);
     }
     return;
   }
   job.result="accepted by "+channel.platform;
+  if(conversation&&!state.memoryOff)channel.storeArchive(state,record(state,[{role:"assistant",...conversation,id}],now));
   if(lesson){
     try{words.delivered(today,lesson)}catch{job.result+="; study progress unconfirmed"}
     channel.storeArchive(state,record(state,[{role:"assistant",content:text,id}],now));
@@ -217,8 +260,9 @@ export async function checkTasks(chat,now){
       await channel.prepareProfile(state);
     }
     const {archive,book}=context(channel,state);
-    for(const job of book?.jobs||[]){
-      if(due(job,now))await execute(channel,state,job,archive,now);
+    for(const id of book?.jobs.filter(job=>due(job,now)).map(job=>job.id)||[]){
+      const job=context(channel,state).book?.jobs.find(j=>j.id===id);
+      if(job&&due(job,now))await execute(channel,state,job,archive,now);
     }
   });
 }

@@ -84,7 +84,7 @@ public sealed partial class Desktop : Form {
     }
     void SaveServer(){
         if(closing||test)return;
-        using(var dialog=new SaveFileDialog{Title="保存干净的服务器源码包",FileName="alex-community-0.6.3-rc.27.zip",Filter="ZIP 文件 (*.zip)|*.zip"}){
+        using(var dialog=new SaveFileDialog{Title="保存干净的服务器源码包",FileName="alex-community-0.6.3-rc.35.zip",Filter="ZIP 文件 (*.zip)|*.zip"}){
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             try{
                 using(Stream data=System.Reflection.Assembly.GetEntryAssembly().GetManifestResourceStream("server.zip"))
@@ -154,6 +154,8 @@ public sealed partial class Desktop : Form {
         var core=view.CoreWebView2;
         await ConnectFrame(core);
         core.Settings.AreDevToolsEnabled=false;
+        core.Settings.AreDefaultContextMenusEnabled=false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled=false;
         core.Settings.IsPasswordAutosaveEnabled=false;
         core.Settings.IsGeneralAutofillEnabled=false;
         core.Settings.AreHostObjectsAllowed=false;
@@ -318,6 +320,7 @@ public sealed partial class Desktop : Form {
     }
     async Task Check(CoreWebView2 core){
         tests++;
+        if(core.Settings.AreDefaultContextMenusEnabled||core.Settings.AreBrowserAcceleratorKeysEnabled)throw new Exception("Check: browser commands");
         await WaitFor(core,"document.querySelectorAll('#looks input').length===3 && sessionStorage.admin && !location.hash && document.getElementById('blocked').hidden","admin");
         if(tests==1){
             if(await core.ExecuteScriptAsync("document.getElementById('updates').open")== "true"){
@@ -357,7 +360,7 @@ public sealed partial class Desktop : Form {
             await WaitFor(core,"(()=>{let w=window.open('about:blank','_blank');return !!w && typeof w.location.replace==='function' && w.document.body && w.closed===false})()","authorization handoff");
             using(Stream data=System.Reflection.Assembly.GetEntryAssembly().GetManifestResourceStream("server.zip"))
             using(var hash=System.Security.Cryptography.SHA256.Create()){
-                if(BitConverter.ToString(hash.ComputeHash(data)).Replace("-","")!="E1FE75DCC1AFB341BAFE9448A6E34B95A4183426B5EB7B63EF367D94881FF703")throw new InvalidDataException("Server export");
+                if(BitConverter.ToString(hash.ComputeHash(data)).Replace("-","")!="EEE2519A3FF4BB23F02328F4B9E85AF498A023125A0DB7CBA3FA1E3A7BEA0533")throw new InvalidDataException("Server export");
             }
             using(var file=File.Create(Path.Combine(root,"first.png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
             await core.ExecuteScriptAsync("document.getElementById('wechat').click()");

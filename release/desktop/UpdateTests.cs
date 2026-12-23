@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 [assembly:System.Reflection.AssemblyInformationalVersion("0.6.3-rc.26")]
 sealed class UpdateTests : HttpMessageHandler {
-    const string version="0.6.3-rc.27";
+    const string version="0.6.3-rc.35";
     string envelope,binary,mode;
     int downloads,parts;
     static void Require(bool ok,string what){if(!ok)throw new Exception(what);}
@@ -84,7 +84,7 @@ sealed class UpdateTests : HttpMessageHandler {
         Require(UpdateClient.Select(list,"0.6.3")==null,"no downgrade");
         Require(UpdateClient.Select("["+Entry(version,true)+"]",version)==null,"same");
         Require(UpdateCore.Newer(version,"0.6.3")&&!UpdateCore.Newer(version,"0.6.3-rc.7"),"rank");
-        Require(UpdateCore.Rank("0.6.3-rc.27/other")==null,"unsafe tag");
+        Require(UpdateCore.Rank("0.6.3-rc.35/other")==null,"unsafe tag");
         Reject<UpdateClient.Notice>(()=>UpdateClient.Select("["+Entry(version).Replace("-x64.exe","-arm64.exe")+"]",UpdateCore.Current));
         Console.WriteLine("PASS release selection, stable/RC, architecture and no downgrade");
         using(var client=new UpdateClient(this)){

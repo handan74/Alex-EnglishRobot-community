@@ -17,14 +17,15 @@ export function services(input={},existing={}){
     if(value?.consent!==true||typeof value.base!=="string"||value.base.length>512||
        typeof value.key!=="string"||!/^\S{1,2048}$/.test(value.key)||
        typeof value.model!=="string"||!/^\S{1,160}$/.test(value.model)||/^(null|undefined|disabled|@cf\/)/i.test(value.model))invalid();
+    if(value.voice!==undefined&&(key!=="speech"||typeof value.voice!=="string"||!/^[^\s]{0,160}$/.test(value.voice)))invalid();
     let base;
-    try{base=modelEndpoint(value.base)}catch{invalid()}
-    result[key]={API_BASE:base,API_KEY:value.key,MODEL:value.model};
+    try{base=modelEndpoint(value.base);if(key==="speech")base=base.replace(/\/audio\/speech$/,"")}catch{invalid()}
+    result[key]={API_BASE:base,API_KEY:value.key,MODEL:value.model,...(value.voice?{TTS_VOICE:value.voice}:{})};
   }
   return result;
 }
 export function visibleServices(config){
-  return Object.fromEntries(Object.entries(config||{}).map(([key,v])=>[key,{base:v.API_BASE,model:v.MODEL}]));
+  return Object.fromEntries(Object.entries(config||{}).map(([key,v])=>[key,{base:v.API_BASE,model:v.MODEL,...(v.TTS_VOICE?{voice:v.TTS_VOICE}:{})}]));
 }
 
 export function prepareMedia(env){
@@ -37,6 +38,7 @@ export function prepareMedia(env){
   for(const [key,value] of Object.entries(config)){
     if(!Object.hasOwn(kinds,key)||!value?.API_KEY||!value.MODEL||modelEndpoint(value.API_BASE)!==value.API_BASE)invalid();
     result[kinds[key]]=value.MODEL;
+    if(key==="speech"&&value.TTS_VOICE)result.TTS_VOICE=value.TTS_VOICE;
   }
   result.services=config;
   const reader=config.pdf||(!env.planRequest&&env.PDF_MODEL?env:null);

@@ -56,9 +56,10 @@ export function privateFile(folder,create,channel){
   return path;
 }
 
-export function openStore(path=":memory:"){
+export function openStore(path=":memory:",existing=false){
   const db=new DatabaseSync(path);
   try{
+    if(existing&&!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='kv'").get())throw Error("Unrecognized storage");
     db.exec("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL); COMMIT");
     const read=db.prepare("SELECT v FROM kv WHERE k=?");
     const put=db.prepare("INSERT OR REPLACE INTO kv VALUES(?,?)");

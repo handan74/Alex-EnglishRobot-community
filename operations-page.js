@@ -24,11 +24,27 @@ export const operationsStyle=`
 
 export function operationsPage(){
   return String.raw`
-let opsRequest=0;
-async function operations(days=1){
- const request=++opsRequest, old=el("detail").firstChild;
- const info=await api({op:"operations",days});
- if(request!==opsRequest||!pop.open||old!==el("detail").firstChild)return;
+let opsRequest=0,dashboardDays=1;
+function updateIdentity(){
+ if(!el("dashName"))return;
+ el("dashName").textContent="主模型 · "+(el("dashName").dataset.remote||workspace.model||"当前部署未提供");
+ el("dashHost").textContent=[workspace.host,workspace.version&&"管理端 "+workspace.version].filter(Boolean).join("  ·  ");
+
+}
+async function operations(days=1,force=false){
+ const request=++opsRequest,old=el("detail").firstChild;
+ const query={op:"operations",days};
+ dashboardDays=days;
+ if(force)cached.delete(JSON.stringify(["manage",query]));
+ let info;
+ try{
+   info=await (desktop?readOnce(query,"manage",20000):api(query));
+ }catch(e){
+   if(!desktop||e===401||e==="obsolete")throw e;
+   if(request===opsRequest)pageError("dashboard",e);
+   return;
+ }
+ if(request!==opsRequest||closed||(desktop?activePage!=="dashboard":!pop.open||old!==el("detail").firstChild))return;
  const {status,total,services,traffic,issue}=info;
  const names={tick:"定时触发",poll:"微信轮询",gateway:"QQ 连接",send:"文字发送",upload:"媒体上传",
    media:"媒体发送",note:"语音气泡",encode:"语音转码",chat:"文字聊天",vision:"看图",listen:"原声听音",
@@ -39,6 +55,27 @@ async function operations(days=1){
  const num=n=>n==null?"未知":n.toLocaleString("zh-CN");
  const amount=(currency,v)=>currency+" "+v.toLocaleString("zh-CN",{maximumFractionDigits:9});
  const items=[node("small","北京时间 · "+time(info.now)+" 更新")];
+ const detailsPane=node("div"),usage=node("div"),heading=node("div",undefined,"metric-heading");
+ if(desktop){
+   const title=node("div"),name=node("strong"),host=node("small");
+   name.id="dashName";host.id="dashHost";title.append(name,host);
+   const banner=node("div");banner.id="dashHeading";
+   banner.append(title,button("刷新",()=>navigate("dashboard",true),"refresh"));
+   const grid=node("div",undefined,"overview");grid.append(detailsPane,usage);
+   panes.dashboard.replaceChildren(banner,grid);
+   function fact(key,text){
+     const row=node("div",undefined,"ops-row"),value=node("strong",text);
+     row.append(node("span",key),value);detailsPane.append(row);
+     return value;
+   }
+   detailsPane.append(node("h3","机器人信息"));
+   if(info.model)name.dataset.remote=info.model;
+   fact("聊天平台",data.qqOnly?"QQ":data.shared?"微信、QQ":"微信");
+   fact("长期记忆",learningState());
+   fact("聊天存档",data.settings.initialized?num(data.total)+" 条"+(data.settings.enabled?"":" · 已暂停"):"未开启");
+   detailsPane.append(node("h3","运行状态","group"));
+   updateIdentity();
+ }
  if(info.partial)items.push(node("p","有统计写入失败，本次数据可能不完整。"));
  function signal(kind){
    const row=node("div",undefined,"ops-row"),left=node("div",names[kind]),last=status[kind];
@@ -61,7 +98,11 @@ async function operations(days=1){
    const b=button(title,()=>operations(n));
    b.setAttribute("aria-pressed",String(n===days));range.append(b);
  }
- items.push(node("h3","模型与用量","group"),range);
+ if(desktop){
+   detailsPane.append(...items.splice(0));
+   heading.append(node("h3","模型与用量"),range);
+   items.push(heading);
+ }else items.push(node("h3","模型与用量","group"),range);
  const metrics=node("div",undefined,"ops-summary");
  for(const [title,value] of [["调用",num(total.calls)],["失败",num(total.failed)],["已知 Token",num(total.tokens)]]){
    const block=node("div",undefined,"ops-metric");
@@ -111,6 +152,7 @@ async function operations(days=1){
    details.append(node("small",names[kind]+" · "+time(row.at)+(row.ok?" 成功":" 失败")+" · "+pricesFor(row)));
  }
  if(total.calls)items.push(details);
+ if(desktop)usage.append(...items.splice(0));
  items.push(node("h3","上传与发送","group"));
  for(const side of info.qqOnly?["qq"]:info.shared?["wx","qq"]:["wx"]){
    const title=side==="wx"?"微信":"QQ",group=traffic[side];
@@ -122,6 +164,12 @@ async function operations(days=1){
  items.push(node("p","发送成功仅表示平台已受理，无法确认手机是否显示或播放。重试和回退按实际尝试分别统计。"),
    node("small","按北京时间保留 30 天汇总，所有个人空间共用。"+(info.first?"最早记录 "+info.first+"。":"")+
     "仅统计功能上线后的请求。金额来自服务返回，按币种分别合计，未接入平台账单。"));
+ if(desktop){
+   const trafficDetails=node("details",undefined,"ops-detail");
+   trafficDetails.append(node("summary","上传与发送"),...items.slice(1,-1));
+   detailsPane.append(trafficDetails);usage.append(items.at(-1));
+   return;
+ }
  show("运行与用量",items,[button("返回设置",()=>settings()),button("刷新",()=>operations(days),"primary")]);
 }
 `;

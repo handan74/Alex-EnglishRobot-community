@@ -8,7 +8,7 @@ $id=[guid]::NewGuid().ToString('N').Substring(0,8)
 $dir="$dist\desktop-build\restart-test-$id"
 $root="$dir\isolated"
 $payload="$dir\payload"
-$version='0.6.3-rc.27'
+$version='0.6.3-rc.35'
 $compiler="$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 [void][IO.Directory]::CreateDirectory("$root\updates")
 [void][IO.Directory]::CreateDirectory("$root\app\.alex-local")
@@ -54,7 +54,7 @@ using System.IO;
 class Parent {
     static int Main(string[] args){
         string root=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"isolated");
-        string plan=@"{""version"":""0.6.3-rc.27"",""until"":"+((long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds+900000)+"}";
+        string plan=@"{""version"":""0.6.3-rc.35"",""until"":"+((long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds+900000)+"}";
         if(!UpdateCore.Launch(root,args[0]!="reopen",plan))return 2;
         return args[0]=="broken"?1:0;
     }

@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 import {discovery,diagnostics} from "./cloud-discovery.js";
+import {cloudLife} from "./cloud-life.js";
 import {cloudTools} from "./cloud-tools.js";
 import {accounts,checkedTarget,deploy,run} from "./installer.js";
 import {services} from "./services.js";
@@ -65,6 +66,10 @@ export function cloudControl(root,code=root){
   function clear(){special?.clear();finder.reset();clearTimeout(plan?.timer);plan=null}
   return {
     clear,tools,
+    async lifecycle(action,expected,valid){
+      check();
+      return cloudLife(record(),action,expected,{run,accounts},valid);
+    },
     summary(){
       try{
         const ref=record();
@@ -211,7 +216,7 @@ export function cloudControl(root,code=root){
       if(exists(settings)&&JSON.stringify(JSON.parse(readFileSync(settings,"utf8")))!==JSON.stringify(choice))fail("preferences");
       const target=validateTarget({account:data.account,name:"alex-"+id(),marker:"INSTALL_"+id().toUpperCase()},await accounts());
       const model=provider(data.credentials,true);
-      const extra=Object.fromEntries(["visionModel","audioModel","pdfModel","imageModel","speechModel","voice","workersAI"]
+      const extra=Object.fromEntries(["visionModel","audioModel","pdfModel","imageModel","speechModel","voice","workersAI","initialVision","initialAudio"]
         .filter(k=>data.extras?.[k]!==undefined&&data.extras[k]!==""&&data.extras[k]!=="disabled"&&data.extras[k]!==false)
         .map(k=>[k,data.extras[k]]));
       validateOptions({...choice,...extra});

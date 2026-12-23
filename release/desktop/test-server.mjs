@@ -4,7 +4,7 @@ import {mkdtempSync,readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {execFileSync} from "node:child_process";
-const version="0.6.3-rc.27",prior="0.6.3-rc.26";
+const version="0.6.3-rc.35",prior="0.6.3-rc.26";
 const bundle="alex-community-"+version+".zip";
 const temp=mkdtempSync(resolve("dist/desktop-build/server-test-"));
 const root=join(temp,"alex-community");

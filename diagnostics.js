@@ -36,6 +36,7 @@ export function inspectRoutes(env,cloud){
     const host=builtin?"Workers AI":service?new URL(service.API_BASE).host:cloud?"云端聊天服务":
       env.planRequest?"ChatGPT":new URL(env.API_BASE).host;
     return {key,mode:cloud||builtin?"remote":"test",host,model:builtin&&key==="pdf"?"":model,defaultModel,
+      reusesMain:!cloud&&!service&&!env[field]&&["audio","vision"].includes(key),
       independent:!!service,voice:key==="speech"?env.TTS_VOICE||"默认音色":undefined};
   });
 }
@@ -45,7 +46,7 @@ export function channelFlags(name,channel,status){
   if(!paired)return {name,mode:name==="QQ"&&status.qq?"pair":"missing"};
   const mode=!status.running?"stopped":name==="微信"?status.retry?"retry":"polling":status.ready?"online":"connecting";
   if(!channel)return {name,mode};
-  return {name,mode,vision:!channel.visionOff,audio:!channel.voiceOff,memory:!channel.memoryOff,
+  return {name,mode,speech:channel.speechMode||"manual",note:name==="QQ"&&channel.nativeVoice!==false,vision:!channel.visionOff,audio:!channel.voiceOff,memory:!channel.memoryOff,
     learning:!channel.memoryOff&&!channel.learningOff,stickers:!channel.stickersOff,
     morning:!channel.paused&&!channel.morningOff,evening:!channel.paused&&!channel.eveningOff};
 }
@@ -88,8 +89,9 @@ function wordSheet(){
 async function sample(env,key){
   if(key==="speech"){
     const bytes=await createMedia(env,"Good morning!",true);
-    const note=await voiceNote(bytes);
-    return {duration:note.duration};
+    let note;
+    try{note=await voiceNote(bytes)}catch{throw Object.assign(Error("Speech conversion failed"),{reason:"speechEncoding"})}
+    return {duration:note.duration,...(bytes.length<=512*1024?{sample:bytes.toString("base64")}:{})};
   }
   if(key==="image"){
     const bytes=await createMedia(env,"A single red apple on a white background",false);
@@ -146,7 +148,7 @@ export class FeatureChecks{
       return {...result,mode:result.match===false?"uncertain":"passed",ms:Math.max(1,Math.round(performance.now()-start))};
     }catch(e){
       const status=[400,401,403,404,413,429].includes(e.status)?e.status:e.status>=500?500:0;
-      const issue=e.name==="TimeoutError"?"timeout":e.message==="fetch failed"?"network":
+      const issue=e.reason==="speechEncoding"?"speechEncoding":e.name==="TimeoutError"?"timeout":e.message==="fetch failed"?"network":
         ["planAuth","planExpired","planScope","planLimit","planRate","planCapability","planDenied"].includes(e.reason)?e.reason:"format";
       return {mode:"failed",status,issue};
     }finally{this.busy=false}

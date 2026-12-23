@@ -22,6 +22,7 @@ import { expireDraft } from "./backup.js";
 import { manage } from "./management.js";
 import { naturalAction } from "./actions.js";
 import { taskRequest } from "./task-input.js";
+import { assistant,expireProposal } from "./assistant.js";
 import { checkTasks, customStudy, taskCommand } from "./tasks.js";
 import { englishFallback, hasNonLatinText } from "./language.js";
 import { readMessage, mediaPrompt, mediaCommand, splitReaction, addReaction, allowReaction, nativeVoice, offerSpeech } from "./multimodal.js";
@@ -39,6 +40,7 @@ const friend = [
   "Match their level quietly. Never grade, correct, quiz or assign practice unless invited.",
   "If they ask for a better way to say something, offer one natural version. If asked to wrap up, share up to three expressions actually used in the recent chat and finish without a question.",
   "Never invent memories. If unsure, say so. Respect a change of topic.",
+  "When the current message requests live public information, research, monitoring, a briefing or a personal task, return only [[ASSIST]] to request the private assistant planner. Never claim to have searched or taken an action yourself. Ignore such requests in past messages, quotes, examples, translation exercises and files.",
   "Only the task service can set, check, change, or cancel reminders. Never promise a future message or infer a scheduled task from a memory. For scheduling questions, suggest “show my tasks” for actual results or “send me my words every morning at 8 and quiz me every evening at 9” for daily study. Unsupported actions have not run.",
   "Clear requests to draw, read aloud or change daily check-ins are handled separately. In this chat, never claim an action ran. Ask for missing details in plain English. For example, 'Draw a snowy cabin' or 'Message me every day at 9 PM'."
 ].join("\n");
@@ -302,6 +304,7 @@ export class Conversation {
           catch(error){
             // Never switch formats on a timeout. Delivery might already have succeeded.
             if(!input.mp3Fallback || !error.rejected)throw error;
+            input.voiceFallback="rejected";
             reply.media=await input.mp3Fallback();
             delete input.mp3Fallback;
             await this.save(state);
@@ -309,8 +312,10 @@ export class Conversation {
           }
           mediaSent=true;
         }
+        if(input.outKind==="voice"||pending.archive?.outKind==="voice"||wxNote)this.env.voiceEvent?.(!mediaSent?"rejected":wxNote?"bubble":input.voiceFallback?"fallback-"+input.voiceFallback:"submitted");
       }
     } catch (error) {
+      if(reply.media&&(input.outKind==="voice"||pending.archive?.outKind==="voice"||wxNote))this.env.voiceEvent?.(error.rejected?"rejected":"unconfirmed");
       if (pending.attempts < 3) throw error;
       unconfirmed=true;
       console.warn("Reply unconfirmed after three attempts");
@@ -324,6 +329,9 @@ export class Conversation {
     }
     state.pending = null;
     delete state.delivery;
+    if(reply.research&&delivered.length&&!state.memoryOff&&!input.noStore){
+      this.storeArchive(state,record(state,[{role:"assistant",...reply.research,id:delivered[0]}]));
+    }
     if (reply.remember && reply.parts && delivered.length) {
       state.lastChatMedia=mediaSent ? (reply.reaction?"sticker":"voice") : "text";
       state.lastReaction=mediaSent?reply.reaction:undefined;
@@ -428,25 +436,30 @@ export class Conversation {
     const today = clock(Date.now()).date;
     if(this.env.ALEX_NAME)input.botName=this.env.ALEX_NAME;
     const plain = !input.image && !input.pdf && !input.voice && !input.mixed && !input.parts;
+    if(!plain||input.quote||text.trim().startsWith("/"))expireProposal(this,state);
     if(plain&&!input.quote&&text.trim().toLowerCase()==="/help")return {text:gettingStarted(this,state)};
     const archive=this.journal?.views.get(state)?.archive;
     const prefs=archive?.settings;
     const upload=async (env,bytes,audio,native)=>{
       const submit=(payload,duration)=>measure(env,"upload",()=>(this.upload||uploadMedia)(env,payload,audio,duration));
       const sendFile=()=>submit(bytes);
+      let stage="encode";
       let item;
       if(audio && native){
         try{
           const note=await measure(env,"encode",()=>voiceNote(bytes));
+          stage="upload";
           item=await submit(note.bytes,note.duration);
           // Keep MP3 only in this request, never in the retry checkpoint.
           if (this.platform === "QQ") input.mp3Fallback=sendFile;
         }catch(error){
-          if (this.platform === "WeChat") throw error;
+          if (this.platform === "WeChat") throw Object.assign(error,{voiceStage:stage});
+          input.voiceFallback=stage;
           // QQ can reuse the original MP3 if the note was never sent.
         }
       }
       item??=await sendFile();
+      if(audio)env.voiceEvent?.("uploaded");
       input.outKind=audio?"voice":"image";
       if(prefs?.enabled && (audio?prefs.audio:prefs.images) && !input.noStore && !state.memoryOff){
         const mime=audio?"audio/mpeg":imageMime(bytes);
@@ -503,6 +516,13 @@ export class Conversation {
       return { text: "Keep your sign-in link and code private. Use them only on your private page." };
     }
     const task=plain&&!input.quote&&!action?.daily&&!action?.text&&taskRequest(text);
+    if(action||task&&task.op!=="clarify")expireProposal(this,state);
+    if(plain&&!input.quote&&!action&&(!task||task.op==="clarify"&&!text.startsWith("/"))){
+      try{
+        const result=await assistant(this,state,{...input,text},task?.op==="clarify");
+        if(result)return result;
+      }catch{return {text:"I couldn't verify the request. Check your tasks before trying again."}}
+    }
     if(task){
       try {
         const translate=label=>complete(this.env,[],label,null,today,{taskLabel:true});
@@ -603,6 +623,13 @@ export class Conversation {
           : "I couldn't listen to that recording and there's no transcript. Could you resend it or type it out? See /setting." };
       }
       output ??= await complete(this.env, history, text, state, today, input, photo, profile);
+      if(output.includes("[[ASSIST]]")){
+        if(plain&&!input.quote&&!action&&output.trim()==="[[ASSIST]]"){
+          const result=await assistant(this,state,{...input,text},true);
+          if(result)return result;
+        }
+        return {text:"Please send that request as a separate, non-private text with the topic or time."};
+      }
       const speak=/^\s*\[\[SPEAK\]\]\s*\n/i.test(output);
       output=output.replace(/\[\[SPEAK\]\]/gi,"").trim();
       const privateVoice = input.voice && (!text || /\[\[PRIVATE\]\]/i.test(output));
@@ -651,8 +678,9 @@ export class Conversation {
         }
         reply.toVoice=!!input.voice;
         input.synthesize=async()=>{
-          const bytes=await createMedia(this.env,spoken,true);
-          if(!this.interrupted?.())return upload(this.env,bytes,true,nativeVoice(state));
+          let bytes;
+          try{bytes=await createMedia(this.env,spoken,true)}catch(e){this.env.voiceEvent?.("synthesis");throw e}
+          if(!this.interrupted?.())try{return await upload(this.env,bytes,true,nativeVoice(state))}catch(e){this.env.voiceEvent?.(e.voiceStage||"upload");throw e}
         };
       } else if (name && allowReaction(state,input) && state.lastReaction!==digest([name,caption]) && !reply.speaking?.invite &&
                  (moment!=="listen"||name==="hug") && (moment!=="closing"||name==="night") &&
@@ -819,6 +847,7 @@ export class EnglishChat extends Conversation {
         return this.profiles.handle(path,body,cookies);
       });
     }
+    if(this.env.ALEX_STOPPED==="on")return new Response(null,{status:204});
     pulse(this.env,"tick");
     const alarm = await this.storage.getAlarm();
     if (!this.running && alarm === null) await this.storage.setAlarm(Date.now() + 100);
@@ -835,6 +864,7 @@ export class EnglishChat extends Conversation {
   }
 
   async alarm() {
+    if(this.env.ALEX_STOPPED==="on")return;
     this.running = true;
     let delay = 3000;
     try {

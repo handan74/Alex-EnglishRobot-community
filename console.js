@@ -26,6 +26,7 @@ export async function qqCredentials(data){
   try{return await qqAccount(async()=>fields.shift())}catch{fail("qq")}
 }
 
+const initialSettings=["initialAudio","initialVision"];
 const mediaSettings=["pdfModel","audioModel","visionModel","speechModel","voice","imageModel"];
 function options(choice,extras={}){
   const settings={...choice,shared:true,profileOrigin:internalOrigin};
@@ -127,7 +128,7 @@ export class Runtime{
     this.db?.close();
     this.db=this.chat=this.values=null;
   }
-  async start(values){
+  async start(values,run=true){
     const {model,wx,qq,instance}=values;
     const settings=values.settings=options(values.settings);
     if(!instance)fail("storage");
@@ -149,7 +150,11 @@ export class Runtime{
         seen:[],lastDaily:"",retryAfter:0,failures:0,active:false,...firstRun(env)});
     }
     setupPages(chat);
+    this.voiceEvents={};
     for(const channel of [chat,chat.qq?.chat].filter(Boolean)){
+      channel.env.voiceEvent=stage=>{
+        if(this.chat===chat)this.voiceEvents[channel===chat?"微信":"QQ"]={stage,at:Date.now()};
+      };
       channel.approveDevice=async(state,code)=>{
         const request=this.approval;
         if(chat!==this.chat||!this.running||!request||request.until<=Date.now()||request.code!==code||request.ticket)return false;
@@ -165,8 +170,10 @@ export class Runtime{
     this.chat=chat;
     this.values=values;
     this.runId=crypto.randomUUID();
-    this.running=true;
+    this.running=run;
     this.fault=false;
+    if(!run)return;
+    if(this.persist)await this.db.delete("console:stopped");
     const schedule=(key,fn,delay)=>{
       const run=()=>{
         if(controller.signal.aborted)return;
@@ -199,6 +206,25 @@ export class Runtime{
         ...(!paired&&qq?{pair:qq.expires>Date.now()?qq.pairCode:null,expires:qq.expires}:{})};
     });
   }
+  async stop(){
+    if(this.persist)await this.db.put("console:stopped",true);
+    await this.drain();
+  }
+  async resume(auto=false){
+    this.open(true,true);
+    try{
+      const values=await this.db.get("connection");
+      if(!values)fail("missing");
+      const stopped=auto&&await this.db.get("console:stopped");
+      await this.start(values,!stopped);
+    }catch(e){await this.close();throw e}
+  }
+  async toggle(){
+    if(!this.db)await this.resume();
+    else if(this.running)await this.stop();
+    else await this.start(this.values);
+    return this.status();
+  }
   async execute(data,provider,choices,trialModel){
     const op=data.op;
     const select=d=>d?.kind==="chatgpt"?this.plans.select(d):provider(d,true);
@@ -227,6 +253,7 @@ export class Runtime{
         const status=await this.status();
         channels.push(channelFlags("微信",current.wx&&await this.db.get("state"),status),
           channelFlags("QQ",current.qq&&await this.chat.qq.load(),status));
+        for(const channel of channels)channel.lastSpeech=this.voiceEvents?.[channel.name];
       }
       let model=current?.model;
       if(draft&&data.credentials){
@@ -310,19 +337,15 @@ export class Runtime{
       if(op==="cancel"){if(data.job===this.job?.id){this.job=null;this.cloud.clear()}return {}}
       if(this.cloud.tools.busy&&["wx","qq","resume"].includes(op))fail("toolBusy");
       if(op==="resume"&&!this.db){
-        this.open(true,true);
-        try{
-          const values=await this.db.get("connection");
-          if(!values)fail("missing");
-          await this.start(values);
-        }catch(e){await this.close();throw e}
-      }else if(op==="stop"&&this.running)await this.drain();
+        await this.resume();
+      }else if(op==="stop"&&this.running)await this.stop();
       else if(op==="start"&&this.values&&!this.running)await this.start(this.values);
       else if(op==="rotate"&&this.values?.qq){
+        const run=this.running;
         await this.drain();
-        if((await this.chat.qq.load()).owner){await this.start(this.values);fail("pair")}
+        if((await this.chat.qq.load()).owner){await this.start(this.values,run);fail("pair")}
         const qq={...this.values.qq,pairCode:randomBytes(12).toString("hex"),expires:Date.now()+30*minute};
-        await this.start({...this.values,qq});
+        await this.start({...this.values,qq},run);
       }else if(op==="update"&&this.values){
         const settings=options({...this.values.settings,...choices(data.choice)},data.extras);
         const extra=services(data.services,this.values.services);
@@ -347,7 +370,13 @@ export class Runtime{
         if(op==="wx"&&this.values?.qq&&!(await this.chat.qq.load()).owner)fail("unpaired");
         if(this.values&&data.join!==true)fail("consent");
         if(!this.values&&(this.saved()||["wechat","qq","target.json"].some(f=>info(join(this.dir,f)))))fail("other");
-        const setup=this.values?null:{instance:crypto.randomUUID(),model:select(data.credentials),settings:options(choices(data.choice),Object.fromEntries(mediaSettings.filter(k=>data.extras?.[k]!=null).map(k=>[k,data.extras[k]]))),services:services(data.services),persist:data.persist===true};
+        const setup=this.values?null:{
+          instance:crypto.randomUUID(),model:select(data.credentials),
+          settings:options({...choices(data.choice),...Object.fromEntries(initialSettings.map(k=>[k,data.extras?.[k]===true]))},
+            Object.fromEntries(mediaSettings.filter(k=>data.extras?.[k]!=null).map(k=>[k,data.extras[k]]))),
+          services:services(data.services),persist:data.persist===true
+        };
+        if(setup?.settings.initialAudio&&setup.model.PLAN_ID&&!setup.services?.audio)fail("checkFields");
         if(setup)await verify(setup.model);
         if(op==="wx")return this.scan({setup});
         return this.attach(setup,{qq:{...await qqCredentials(data),single:true}});
@@ -356,9 +385,9 @@ export class Runtime{
     });
   }
   async replaceConnection(next){
-    const previous=this.values;
+    const previous=this.values,wasRunning=this.running;
     await this.drain();
-    try{await this.start(next)}catch(e){await this.start(previous);throw e}
+    try{await this.start(next,wasRunning)}catch(e){await this.start(previous,wasRunning);throw e}
     return this.status();
   }
   async scan(fields){
@@ -369,9 +398,10 @@ export class Runtime{
   }
   async attach(setup,binding){
     if(!!this.values===!!setup)fail("changed");
+    const run=!this.values||this.running;
     if(!this.db)this.open(setup.persist);
     await this.drain();
-    await this.start({...this.values||setup,...binding});
+    await this.start({...this.values||setup,...binding},run);
     return this.status();
   }
 }

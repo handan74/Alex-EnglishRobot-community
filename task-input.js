@@ -1,5 +1,10 @@
-// Only parse a whole, fresh owner instruction. A model can translate a label,
-// but never supplies a time, an operation or an authorization.
+// Deterministic shortcuts for unambiguous instructions. Model-proposed
+// operations use a separate, expiring confirmation in assistant.js.
+export function assistantCue(text){
+  if(/^\s*\/|假设|假如|举例|开玩笑|翻译|怎么说|不要|别帮|不用|算了|\b(?:translate|translation|example|pretend|hypothetically|don't|do not|never|just kidding)\b/i.test(text))return false;
+  if(/(?:提醒|任务|简报|追踪).{0,12}(?:取消|改到|改为|改成|改期|推迟|提前)/.test(text))return true;
+  return /搜一?下|搜搜|搜索|联网查|帮我查|查一下|查查|调研|跟踪|追踪|留意|关注一下|帮我关注|帮我盯|简报|最新(?:消息|进展|新闻|动态|资讯)|有.{0,6}新消息.{0,8}告诉我|(?:取消|修改|调整|查看|哪些|安排|设置).{0,15}(?:任务|提醒|追踪|订阅)|\b(?:search (?:for|the web|online)|look up|research (?:the|this|how|what)|track (?:the|new|any)|keep (?:an eye on|track of|me posted)|news about|latest (?:news|updates?|developments?)|briefing|news digest|monitor (?:the|new)|(?:schedule|change|move|cancel|reschedule|list|stop|show) .{0,32}(?:reminder|task|tracking|briefing)s?)\b/i.test(text);
+}
 const weekdays=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];
 const zhHours="零 一 二 三 四 五 六 七 八 九 十 十一 十二".split(" ");
 const enHours="zero one two three four five six seven eight nine ten eleven twelve".split(" ");

@@ -55,7 +55,8 @@ export function mediaPrompt(state, input, features) {
     "Don't claim an illustration is a real selfie. Use /card yay plus a short English caption for a personalized card. You can see only photos attached to this turn.",
     "For a voice bubble suggest /bubble followed by English words in the same message. /mp3 requests a file. /say uses the current chat setting."
   ];
-  if(features&&!features.speech)hints.pop();
+  if(features&&!features.speech)hints[hints.length-1]="Text-to-speech is off. If asked about speaking, mention Feature Check and the speech model in Run Settings in the Alex app. Listening is separate.";
+  else hints.push("You can read English aloud here. If asked about that ability, suggest e.g. Read this aloud: Good morning! Never claim you can only send text or have sent audio yourself.");
   if(features&&!features.draw)hints[0]="Only existing illustrations and cards are available. Do not offer AI drawing.";
   if(features&&!features.audio)hints.push("Only text transcripts are available. Do not assess pronunciation.");
   if (features?.speech!==false && input.platform !== "QQ" && state.platform !== "QQ") hints.push(
@@ -258,12 +259,16 @@ export async function mediaCommand(env, state, text, beforeGeneration, quote, up
   if (command === "draw" && !quote && /^ref(?:\s|$)/i.test(arg)) return { text: "Quote the description first, then send /draw ref." };
   if (command === "draw" && (!arg || arg.length > 500)) return { text: "Try /draw a sunset by the lake (max 500 characters)" };
   const model = audio ? speechModel(env) : imageModel(env);
-  if (model === "disabled") return { text: audio ? "Speech is disabled." : "Drawing is disabled." };
+  if (model === "disabled") {
+    if(audio)env.voiceEvent?.("disabled");
+    return {text:audio?"Speech is disabled. Open Feature Check in the Alex app and set up text-to-speech under Run Settings. Listening to audio is a separate option.":"Drawing is disabled."};
+  }
   await beforeGeneration();
   let bytes;
   try {
     bytes = await createMedia(env, arg, audio);
   } catch (error) {
+    if(audio)env.voiceEvent?.("synthesis");
     return { text: audio ? speechError(error) :
       drawingError(error) + " You can still use /avatar or /card yay You did it! without the drawing model." };
   }
@@ -271,6 +276,7 @@ export async function mediaCommand(env, state, text, beforeGeneration, quote, up
   try {
     return { media: await upload(env, bytes, audio, native && upload !== uploadMedia) };
   } catch (error) {
+    if(audio)env.voiceEvent?.(error.voiceStage||"upload");
     if (native && state.platform === "WeChat") {
       return {text: error.code === "NOTE_TOO_LONG"
         ? "That voice note is over 60 seconds. Could you send a shorter phrase?"

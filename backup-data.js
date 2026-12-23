@@ -139,7 +139,7 @@ export function validateHeader(h,expected){
     channels[side]=pick(h.channels[side],Object.keys(expected.channels[side]).join(" "));
   }
   return {...pick(h,"version owner shared created attachments paused memoryOff learningOff"),
-    counts:pick(h.counts,Object.keys(expected.counts).join(" ")),channels,companion:expected.companion?h.companion??expected.companion:null,
+    counts:pick(h.counts,Object.keys(expected.counts).join(" ")),channels,companion:expected.companion?{...(h.companion??expected.companion),custom:[]}:null,
     profile:{fields,recentDate:h.profile.recentDate},settings:pick(h.settings,archiveFields)};
 }
 

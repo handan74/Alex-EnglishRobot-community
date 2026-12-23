@@ -27,8 +27,10 @@ function compareSpace(now,target){
     ["生词练习",s=>!s.paused],["口语记录",s=>!!s.companion&&!s.settings.speakingPaused],["主动陪伴",s=>s.companion?.enabled]])
     row(name,read(now)?"开":"关",read(target)?"开":"关");
  if(now.companion&&target.companion)for(const [k,label] of Object.entries({WeChat:"微信陪伴",QQ:"QQ 陪伴",follow:"跟进近况",news:"公开资讯",
-    tech:"科技",games:"游戏",markets:"市场",cars:"汽车",more:"其他话题",explore:"探索兴趣",adaptive:"兴趣适配",smart:"主动思考"}))
-   row(label,now.companion[k]?"开":"关",target.companion[k]?"开":"关");
+    tech:"科技",games:"游戏",markets:"市场",cars:"汽车",travel:"旅行与户外",photo:"摄影",science:"科学与太空",
+    culture:"文化与艺术",music:"音乐",film:"影视与动漫",food:"美食与烘焙",sports:"体育与健身",explore:"探索兴趣",adaptive:"兴趣适配",smart:"主动思考"}))
+   row(label,(now.companion[k]??now.companion.more)?"开":"关",(target.companion[k]??target.companion.more)?"开":"关");
+ if(now.companion||target.companion)row("公开搜索主题",(now.companion?.custom||[]).length,(target.companion?.custom||[]).length);
  for(const side of Object.keys(now.channels)){
    if(data.qqOnly&&side==="WeChat")continue;
    const label=side==="QQ"?"QQ":"微信";
@@ -45,7 +47,10 @@ function compareSpace(now,target){
  return table;
 }
 async function backups(message=""){
- const {current,space,spaces,owner}=await api({op:"spaces"});
+ if(desktop&&message)invalidate();
+ const request={op:"spaces"};
+ const {current,space,spaces,owner}=await (desktop?readOnce(request,"manage",20000):api(request));
+ if(desktop&&(closed||activePage!=="backup"))return;
  const items=[node("h3","当前使用 · "+spaceName(space)),node("p",totals(current.counts)),
    button("下载加密备份",()=>createBackup(current),"section-link"),
    button("从文件恢复",()=>openBackup(current,owner),"section-link"),
@@ -58,7 +63,10 @@ async function backups(message=""){
      node("small",target.id==="original"?"已保留，可随时切回。":"备份时间为北京时间，切换后各空间独立保留。"));
  }
  items.push(node("small","每个空间独立保存，可能增加云端存储费用。清空聊天只影响当前空间。更改绑定或 QQ 共享前，建议先切回原空间。"));
- show("备份与恢复",items,[button("返回设置",()=>settings())]);
+ if(desktop){
+   if(pop.open)pop.close();
+   panes.backup.replaceChildren(...items);
+ }else show("备份与恢复",items,[button("返回设置",()=>settings())]);
 }
 function reviewSpace(current,target){
  const actions=[backToBackup(),button("申请切换",()=>verified({op:"switchSpace",id:target.id},()=>{
@@ -143,7 +151,7 @@ function openBackup(current,owner){
      target.shared=true;
    }
    show("恢复预览",[node("p","校验通过 · "+backupTime(h.created)+"（北京时间）\n"+(h.attachments?"包含已存附件":"不含附件")),
-     compareSpace(current,target),node("p","旧备份可能包含已删除的数据。验证后会把解密内容传回自己的 Worker，仅写入新的空白空间。切换还需要另行确认。")],
+     compareSpace(current,target),node("p","为保护隐私，恢复后需重新填写公开搜索主题。旧备份可能包含已删除的数据。验证后会把解密内容传回自己的 Worker，仅写入新的空白空间。切换还需要另行确认。")],
     [backToBackup(),button("申请恢复到新空间",()=>verified({op:"restore",...details},async({id})=>{
        const progress=node("p","正在写入新的空白空间…");
        show("正在恢复",[progress,node("small","当前使用的空间保持不变。")]);

@@ -29,14 +29,25 @@ function dailyTime(request) {
 }
 
 function speech(request, original, quote, history) {
+  // Route explicit requests before the chat model can guess which tools exist.
+  // Only read delimited text or a short English phrase. Questions about setup stay in chat.
+  const spoken=/^(?:send (?:me )?(?:an? )?(?:voice (?:note|message|memo)|audio (?:clip|message)|recording) (?:saying|that says|reading|of)|send (?:me )?(?:an? )?voice (?:note|message|memo)(?=[:：“"])|(?:say|read) (?:in|as|with) (?:an? |your )?(?:voice (?:note|message)|audio|voice)|(?:请)?(?:你)?(?:能不能|可以|能)?(?:给我|帮我)?(?:用语音(?:说|读|念|朗读)(?:一下|一遍)?|发(?:一?[条段个])?语音(?:说|读|念|朗读)(?:一下)?))\s*(?:[：:,，]\s*|\s+|(?=[“"])|(?<=[说读念下])(?=[A-Za-z]))(.+)$/i.exec(original);
+  if(spoken){
+    const words=spoken[1].trim().replace(/^["“](.+)["”][.?!。？！]?$/, "$1");
+    if(!/^(?:it|that|this|yourself|something|anything)[.!?]*$/i.test(words)&&/^[a-z0-9]/i.test(words)&&!/(?:^|\s)(?:please|now|instead|again|for me|rather than|if|unless|without|about|of (?:that|it|this)|in (?:english|chinese)|to correct my pronunciation)[.!?]*$/i.test(words)&&
+        !/\b(?:cancel|forget it|just kidding|do not send|don't send|never mind|not now|no need)\b/i.test(words))
+      return {command:"/say "+words};
+  }
   const named = /^(?:pronounce |send (?:me )?(?:an? )?(?:voice note|voice message|recording) (?:of |saying )?)([a-z][a-z'-]{1,44})$/i.exec(request)
     || /^(?:请)?(?:你)?(?:帮我|给我)?(?:读一下|念一下|示范一下|用语音读一下|发一段语音读一下)\s*([a-z][a-z'-]{1,44})(?:的发音)?$/i.exec(request);
   if (named && !/^(?:this|that|it|something|anything|again|please|now|yourself|aloud|out|not|nothing)$/i.test(named[1])) return {command:"/say "+named[1]};
   const demo=/^(?:send (?:me )?(?:a |an )?(?:voice (?:note|message)|recording|audio example)(?: (?:of (?:that|it|this)|to correct my pronunciation))?|(?:请)?(?:你)?(?:能不能|能|可以)?(?:纠正(?:一下)?我的发音[，, ]*)?(?:给我|帮我)?发(?:一?[段条个])?语音(?:示范(?:一下)?|纠正(?:一下)?我的发音)?(?:吗|吧)?)$/i.test(request);
-  if (demo) {
+  const simple=/^(?:(?:(?:send|leave|give|record) (?:me )?(?:an? |one )?(?:voice (?:note|message|memo)|audio (?:clip|message)|recording|audio)|(?:reply|respond|answer|talk|speak)(?: to me)? (?:in|by|with|using) (?:your |an? )?(?:voice(?: note| message)?|audio))(?: (?:please|now|to me|for me|in english|instead))?|(?:请)?(?:你)?(?:能不能|能|可以|可不可以)?(?:给我|帮我|跟我)?(?:发(?:送)?(?:一?[段条个])?(?:英文|英语)?语音(?:消息|信息|给我)?|用语音(?:回复|回|回答|跟我说)(?:一下|我|一句话)?)(?:吗|吧|呀|嘛|不|么)?)$/i.test(request);
+  if (demo||simple) {
     const last=history.findLast(m=>m.role==="user");
     const phrase=quote ? quote.context?.text : last?.type===3 ? last.content : "";
     if(quote?.error)return {text:quote.error};
+    if(!phrase&&!quote&&simple)return {command:"/say Hey, it’s good to hear from you! How’s your day going?"};
     if(!phrase||phrase.length>500||phrase.startsWith("/"))return {text:"What should I say? Quote a sentence or send /say followed by the words."};
     return {command:"/say "+phrase};
   }

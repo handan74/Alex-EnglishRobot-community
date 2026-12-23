@@ -156,6 +156,11 @@ test("the server terminal alone approves a one-use, platform-specific handoff",a
   const granted=await poll(update.id);
   assert.equal((await (await auth(granted.ticket)).json()).pairedChannel,"update");
   assert.equal((await auth(granted.ticket)).status,403);
+  const manage=await begin("manage");
+  assert.ok(remote.confirm(manage.code));
+  const access=await poll(manage.id);
+  assert.equal((await (await auth(access.ticket)).json()).pairedChannel,"manage");
+  assert.equal((await auth(access.ticket)).status,403);
 });
 
 test("tunnel errors stay in the wizard when there is no interactive server",async t=>{
@@ -258,6 +263,47 @@ test("save stores only public choices, reloads them and refuses an installed tar
   await writeFile(join(dir,".alex-local","target.json"),"{}");
   assert.equal((await post("save",{choice:{...choice,nickname:"Mia"}})).status,409);
   assert.deepEqual(JSON.parse(await readFile(path,"utf8")),choice);
+});
+
+test("management names require authorization, persist independently, and never change deployment or persona",async t=>{
+  const {post,dir,choice}=await fixture(t);
+  await post("save");
+  const target=join(dir,".alex-local","target.json");
+  const ref=JSON.stringify({name:"alex-example",linked:true});
+  await writeFile(target,ref);
+  const edit={op:"rename",from:"main",to:"main",label:"口语练习"};
+  assert.equal((await post("bots",edit,{"x-admin":"wrong"})).status,403);
+  for(const bad of [{from:"other"},{to:".."},{to:"0".repeat(32)},{label:" "},{label:42},{label:"x".repeat(33)},{label:"a\nb"},{label:"a\u202eb"}]){
+    assert.equal((await post("bots",{...edit,...bad})).status,400);
+  }
+  assert.equal((await post("bots",edit)).status,200);
+  assert.equal((await (await post("init")).json()).botLabel,edit.label);
+  assert.equal(await readFile(join(dir,".alex-local","management-name.json"),"utf8"),JSON.stringify(edit.label));
+  assert.equal(await readFile(target,"utf8"),ref);
+  assert.deepEqual(JSON.parse(await readFile(join(dir,".alex-local","settings.json"),"utf8")),choice);
+  assert.equal((await post("bots",{...edit,label:""})).status,200);
+  assert.equal((await (await post("init")).json()).botLabel,"");
+});
+
+test("a linked Worker keeps its locked configuration when adding a new robot",async t=>{
+  const {post,dir,choice}=await fixture(t);
+  await post("save");
+  const target=join(dir,".alex-local","target.json");
+  const ref=JSON.stringify({name:"alex-original",linked:true});
+  await writeFile(target,ref);
+  const {admin}=await (await post("bots",{op:"create",from:"main"})).json();
+  assert.ok(admin);
+  assert.equal((await post("init")).status,403);
+  const next=(path,data)=>post(path,data,{"x-admin":admin});
+  const {bot,locked,multiple}=await (await next("init")).json();
+  assert.ok(!locked&&multiple&&bot!=="main");
+  assert.equal((await next("save",{choice:{...choice,nickname:"Sunny"}})).status,200);
+  assert.equal((await (await next("init")).json()).saved.nickname,"Sunny");
+  assert.equal(await readFile(target,"utf8"),ref);
+  assert.deepEqual(JSON.parse(await readFile(join(dir,".alex-local","settings.json"),"utf8")),choice);
+  const {admin:back}=await (await next("bots",{op:"select",from:bot,to:"main"})).json();
+  assert.equal((await next("init")).status,403);
+  assert.equal((await (await post("init",{},{"x-admin":back})).json()).locked,true);
 });
 
 test("rejects foreign origins and invalid endpoints, redacts upstream failures",async t=>{

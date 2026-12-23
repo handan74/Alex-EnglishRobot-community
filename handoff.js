@@ -13,7 +13,7 @@ export function terminalPairing(prompt,issue,grant){
     receive({op,id,channel}){
       prune();
       if(!prompt)return {reason:"noTerminal"};
-      if(op==="begin"&&["wechat","qq","update"].includes(channel)){
+      if(op==="begin"&&["wechat","qq","update","manage"].includes(channel)){
         if(waiting.size>=5)return {reason:"tooMany"};
         const id=randomBytes(32).toString("hex");
         let code;
@@ -49,7 +49,7 @@ export function terminalPairing(prompt,issue,grant){
 // Use the loopback end of the user's SSH tunnel without proxying local credentials.
 export async function throughTunnel({op,channel,id},port=47821){
   const valid=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
-  if(op==="begin"?!["wechat","qq","update"].includes(channel):!["poll","cancel"].includes(op)||!valid(id))
+  if(op==="begin"?!["wechat","qq","update","manage"].includes(channel):!["poll","cancel"].includes(op)||!valid(id))
     return {reason:"linkExpired"};
   try{
     const result=await new Promise((resolve,reject)=>{

@@ -157,6 +157,7 @@ export async function manage(chat,body,cookies) {
       const shared=!!await chat.profiles.qqAccess(chat.storage);
       const report=chat.operations.snapshot(shared,body.days??1);
       if(chat.env.ALEX_HAS_WX===false)report.qqOnly=true;
+      if(typeof chat.env.MODEL==="string" && /^[a-z0-9_@.:/+ -]{1,160}$/i.test(chat.env.MODEL))report.model=chat.env.MODEL;
       if(shared)report.connected=!!chat.qq?.ready;
       return result(200,report);
     }catch(error){return result(error instanceof RangeError?400:503)}

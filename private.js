@@ -1,6 +1,6 @@
 import {profileRequest} from "./profile-page.js";
 
-import {request as httpsRequest} from "node:https";
+import {Agent,request as httpsRequest} from "node:https";
 import {lookup} from "node:dns";
 import {isIP,BlockList} from "node:net";
 import {createHash,randomBytes} from "node:crypto";
@@ -19,6 +19,8 @@ export function safeOrigin(value){
       /^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(url.hostname);
   }catch{return false}
 }
+// Reuse verified TLS connections. Only this module can use this bounded agent.
+const settingsAgent=new Agent({keepAlive:true,maxSockets:4,maxFreeSockets:2,timeout:45000});
 const routes=/^\/api\/(read|login|logout|save|delete|manage|word-file|backup-part)$/;
 const limit=path=>path==="/api/word-file"?5600000:path==="/api/backup-part"?800000:8192;
 
@@ -29,7 +31,7 @@ export function cloudApi(origin,path,body,cookie){
   const headers={Origin:origin,"Content-Type":"application/json","Content-Length":Buffer.byteLength(body)};
   if(cookie)headers.Cookie=cookie;
   return new Promise((resolve,reject)=>{
-    const req=httpsRequest(origin+path,{method:"POST",headers,agent:false,family:4,signal:AbortSignal.timeout(45000),
+    const req=httpsRequest(origin+path,{method:"POST",headers,agent:settingsAgent,family:4,signal:AbortSignal.timeout(45000),
       lookup(host,opts,done){
         lookup(host,{family:4},(err,address)=>{
           if(err||!address||blocked.check(address))return done(Error("Invalid address"));
@@ -158,7 +160,7 @@ export function setupPages(chat){
 
 // A browser cookie on 127.0.0.1 would be sent to unrelated local services.
 // Keep authorization in the tab, with no tokens in the path, query or cookies.
-export async function privatePage(req,res,chat,authorized,link){
+export async function privatePage(req,res,chat,authorized,link,schedule=fn=>fn()){
   const post=req.method==="POST";
   if(!post && (req.method!=="GET"||!["/history","/profile","/profile/edit"].includes(req.url)))return false;
   if(post && (!authorized||(!chat&&!link)||!routes.test(req.url)||req.headers["content-type"]!=="application/json"))return false;
@@ -170,50 +172,66 @@ export async function privatePage(req,res,chat,authorized,link){
     if(typeof token==="string"&&/^[a-f0-9]{64}$/.test(token))headers.Cookie="__Host-alex="+token;
     headers["Content-Length"]=req.headers["content-length"]||"0";
   }
-  if(post&&link){
+  let bodyBytes;
+  if(post){
     const chunks=[];
     let size=0;
     for await(const chunk of req){
       if((size+=chunk.length)>limit(req.url)){res.writeHead(413);res.end();return true}
       chunks.push(chunk);
     }
-    const response=await cloudApi(link.origin,req.url,Buffer.concat(chunks),headers.Cookie);
-    const token=response.headers.get("set-cookie")?.match(/^__Host-alex=([a-f0-9]{64});/);
-    if(token){
-      res.setHeader("X-Private",token[1]);
-      link.expires=Date.now()+30*60000;
+    if(req.aborted||res.destroyed)return true;
+    bodyBytes=Buffer.concat(chunks);
+    let readOnly=req.url==="/api/read";
+    if(link&&req.url==="/api/manage"){
+      try{readOnly=["summary","operations","list","calendar","spaces","companion","channels"].includes(JSON.parse(bodyBytes)?.op)}
+      catch{res.writeHead(400);res.end();return true}
     }
-    res.writeHead(response.status,{"Content-Type":"application/json"});
-    res.end(await response.text());
+    return schedule(serve,readOnly);
+  }
+  return serve();
+
+  async function serve(){
+    if(post&&link){
+      const response=await cloudApi(link.origin,req.url,bodyBytes,headers.Cookie);
+      if(res.destroyed)return true;
+      const token=response.headers.get("set-cookie")?.match(/^__Host-alex=([a-f0-9]{64});/);
+      if(token){
+        res.setHeader("X-Private",token[1]);
+        link.expires=Date.now()+30*60000;
+      }
+      res.writeHead(response.status,{"Content-Type":"application/json"});
+      res.end(await response.text());
+      return true;
+    }
+    const request=new Request(internalOrigin+req.url,{method:req.method,headers,...(post?{body:bodyBytes}:{})});
+    const response=await profileRequest(request,{PROFILE_ORIGIN:internalOrigin,BINDING_ID:true,OWNER:true,
+      CHAT:{idFromName:()=>0,get:()=>({fetch:(url,init)=>target.fetch(new Request(url,init))})}},true);
+    for(const [k,v] of response.headers)if(!["set-cookie","strict-transport-security","content-length"].includes(k))res.setHeader(k,v);
+    const token=response.headers.get("set-cookie")?.match(/^__Host-alex=([a-f0-9]{64})/);
+    if(token)res.setHeader("X-Private",token[1]);
+    res.statusCode=response.status;
+    let body=await response.text();
+    if(!post){
+      res.setHeader("X-Frame-Options","SAMEORIGIN");
+      res.setHeader("Content-Security-Policy",response.headers.get("content-security-policy").replace("frame-ancestors 'none'","frame-ancestors 'self'"));
+      const bridge='const localFetch=(path,opts)=>fetch(path,{...opts,headers:{...opts.headers,"X-Admin":sessionStorage.admin||"","X-Private":sessionStorage.privateToken||""}});';
+      const storage=link?"Cloudflare 私有数据库":chat?.env.ALEX_STORAGE||"当前运行环境";
+      body=body.replace("Cloudflare 私有数据库，直到你主动删除",storage)
+        .replace("资料将存入 Cloudflare","资料将存入"+storage)
+        .replace("可能增加云端存储费用","使用"+storage)
+        .replace("传回自己的 Worker","传回"+storage)
+        .replace("微信和 QQ 共用记录，保留到你删除","记录保存在"+storage)
+        .replaceAll('fetch("/api/', 'localFetch("/api/').replace(/<script nonce="[^"]+">/,tag=>tag+bridge)
+        .replace('<div id="access">','<div id="access" hidden>')
+        .replace("已保存。仅微信可用。","已保存到当前空间。")
+        .replace("← 返回聊天记录","返回机器人设置")
+        .replace("function lock() {",'function lock() { if(window.parent!==window){parent.postMessage("alex-lock",location.origin);return}')
+        .replace('location.replace("/profile")','location.replace("/")')
+        .replace('<div id="login">','<div id="login"><a href="/">返回日常管理</a>')
+        .replace('点开 Alex 发来的链接即可登录。链接','返回日常管理验证身份。一次性凭证');
+    }
+    res.end(body);
     return true;
   }
-  const request=new Request(internalOrigin+req.url,{method:req.method,headers,...(post?{body:req,duplex:"half"}:{})});
-  const response=await profileRequest(request,{PROFILE_ORIGIN:internalOrigin,BINDING_ID:true,OWNER:true,
-    CHAT:{idFromName:()=>0,get:()=>({fetch:(url,init)=>target.fetch(new Request(url,init))})}},true);
-  for(const [k,v] of response.headers)if(!["set-cookie","strict-transport-security","content-length"].includes(k))res.setHeader(k,v);
-  const token=response.headers.get("set-cookie")?.match(/^__Host-alex=([a-f0-9]{64})/);
-  if(token)res.setHeader("X-Private",token[1]);
-  res.statusCode=response.status;
-  let body=await response.text();
-  if(!post){
-    res.setHeader("X-Frame-Options","SAMEORIGIN");
-    res.setHeader("Content-Security-Policy",response.headers.get("content-security-policy").replace("frame-ancestors 'none'","frame-ancestors 'self'"));
-    const bridge='const localFetch=(path,opts)=>fetch(path,{...opts,headers:{...opts.headers,"X-Admin":sessionStorage.admin||"","X-Private":sessionStorage.privateToken||""}});';
-    const storage=link?"Cloudflare 私有数据库":chat?.env.ALEX_STORAGE||"当前运行环境";
-    body=body.replace("Cloudflare 私有数据库，直到你主动删除",storage)
-      .replace("资料将存入 Cloudflare","资料将存入"+storage)
-      .replace("可能增加云端存储费用","使用"+storage)
-      .replace("传回自己的 Worker","传回"+storage)
-      .replace("微信和 QQ 共用记录，保留到你删除","记录保存在"+storage)
-      .replaceAll('fetch("/api/', 'localFetch("/api/').replace(/<script nonce="[^"]+">/,tag=>tag+bridge)
-      .replace('<div id="access">','<div id="access" hidden>')
-      .replace("已保存。仅微信可用。","已保存到当前空间。")
-      .replace("← 返回聊天记录","返回机器人设置")
-      .replace("function lock() {",'function lock() { if(window.parent!==window){parent.postMessage("alex-lock",location.origin);return}')
-      .replace('location.replace("/profile")','location.replace("/")')
-      .replace('<div id="login">','<div id="login"><a href="/">返回日常管理</a>')
-      .replace('点开 Alex 发来的链接即可登录。链接','返回日常管理验证身份。一次性凭证');
-  }
-  res.end(body);
-  return true;
 }

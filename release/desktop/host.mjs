@@ -21,10 +21,8 @@ async function shutdown(){
   closing=true;
   const timer=setTimeout(()=>process.exit(1),14000);
   if(service){
-    const {server,runtime}=service;
-    server.close();
-    server.closeAllConnections();
-    await runtime.exclusive(async()=>{await runtime.close();await runtime.plans.close()});
+    service.server.closeAllConnections();
+    await service.retire();
   }
   clearTimeout(timer);
   process.exit(0);

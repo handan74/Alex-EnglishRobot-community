@@ -6,25 +6,75 @@ import { portrait } from "./assets/card-art.js";
 
 const desktopStyle=`
 main{padding:0;gap:12px}
-aside{overflow:auto;background:var(--surface);border-radius:20px;scrollbar-width:thin}
-.brand{margin:0 0 12px 8px}.brand img{width:38px;height:38px}.brand b{font-size:20px}
-article{box-shadow:none;border:0}
-header{padding:16px 22px 12px}
+aside{overflow:auto;background:var(--surface);border-radius:20px;scrollbar-width:thin;padding:16px 10px}
+.brand{margin:0 0 20px 8px}.brand img{width:40px;height:40px}.brand b{font-size:20px}
+nav{gap:4px}nav button{display:flex;gap:12px;align-items:center;font-size:15px;padding:12px}
+nav svg{width:19px;height:19px;flex:none}
+#account{margin-bottom:0;padding:10px 6px 0}
+article{box-shadow:none;border:0;--gutter:clamp(18px,2vw,36px)}
+header{padding:18px var(--gutter) 14px;flex:none}
+#logout{background:var(--field);color:var(--muted)}#logout:hover{color:var(--danger);background:var(--danger-bg)}
 main.preferences :is(#dates,.bar,#thread,footer,#back){display:none}
 main.preferences article{grid-column:2/-1}
-#preferences{overflow:auto;display:grid;grid-template-columns:minmax(215px,0.9fr) minmax(300px,1.15fr);gap:26px;scrollbar-width:thin;padding:0 22px 22px}
-#preferences h3{font-size:15px;margin:6px 0 12px}
-#preferences .links{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr))}
-#preferences .section-link{background:var(--soft);color:var(--soft-ink);font-size:14px;font-weight:600;padding:16px 12px;text-align:left}
-#preferences .section-link:hover{background:var(--soft-border)}
+.pane{overflow:auto;min-height:0;flex:1;scrollbar-gutter:stable;scrollbar-width:thin;padding:0 var(--gutter) 20px;overflow-wrap:anywhere}
+.pane h3{font-size:16px;margin:0 0 12px}.pane h3.group:not(:first-child){margin-top:22px}
+.pane small{display:block;line-height:1.6;font-size:13px}.pane p{color:var(--muted);font-size:14px;margin:9px 0 14px;white-space:pre-line}
+.pane button{font-size:14px;font-weight:600}
+.pane .section-link{background:var(--soft);color:var(--soft-ink);padding:15px 14px;text-align:left}
+.pane .section-link:hover{background:var(--soft-border)}
 .section-link::after{display:none}
-#preferences label{display:flex;align-items:center;justify-content:space-between;padding:12px 0;gap:10px;font-size:14px;border-top:1px solid var(--rule)}
-#preferences small{display:block;margin:0 0 10px}#preferences p{color:var(--muted);font-size:13px}
-.options button{font-size:13px;background:var(--field);margin:4px 6px 6px 0}
-.options button:hover{background:var(--hover)}
+#preferences,.overview{display:grid;align-content:start;grid-template-columns:minmax(210px,.86fr) minmax(290px,1.14fr);gap:clamp(20px,2.5vw,48px)}
+#preferences .links{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(146px,100%),1fr))}
+.pane label{display:flex;align-items:center;justify-content:space-between;padding:12px 0;gap:10px;font-size:14px;border-top:1px solid var(--rule)}
+.options button,.pane .actions button:not(.primary,.danger),.refresh{background:var(--field);margin:6px 6px 6px 0}
+.options button:hover,.refresh:hover{background:var(--hover)}
 .options button.danger{background:var(--danger-bg)}
-@media(max-width:850px){#preferences{display:block;padding:0 16px 16px}.links{margin-bottom:20px}}
-@media(max-width:720px){aside{padding:4px 6px;justify-content:center;border-radius:0}.brand{display:none}main{gap:6px}nav button{white-space:nowrap}}
+.pane .actions{flex-wrap:wrap;gap:8px}
+.pane .memory-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.memory-filters input{min-width:140px}
+#memoryPane .line{padding:14px 0;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 14px}
+#memoryPane .line>*{grid-column:1}
+#memoryPane .line .actions{grid-column:2;grid-row:1/3}
+#memoryPane .actions button{padding:6px 10px;margin:0}
+.learning-state{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0;flex-wrap:wrap}
+.learning-state button{padding:6px 10px;color:var(--link);background:var(--soft)}
+.pane .learning-state p{margin:0}
+.pane :is(input,textarea):focus-visible{outline-offset:1px}
+.pane .settingSaved{color:var(--link);margin:0 0 8px}
+.note-history summary{font-size:13px;color:var(--link);cursor:pointer}
+#editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 20px}
+#editor label{border:0;padding:0;display:block;font-weight:600}
+#editor :is(input,textarea){display:block;width:100%;font-size:14px;line-height:1.6;font-family:inherit;font-weight:400;padding:10px 12px;margin-top:6px;color:var(--ink);background:var(--field);border:1px solid var(--border);border-radius:10px}
+#editor textarea{resize:vertical;font-size:14px;line-height:1.6;min-height:72px}
+#editor .actions{grid-column:1/-1}
+#editor .actions small{flex:1 1 260px}
+#backupPane .section-link{margin:0 12px 12px 0}
+#dashHeading,.ops-row,.metric-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#dashHeading{padding:14px 18px;background:var(--soft);color:var(--soft-ink);border-radius:14px;margin-bottom:20px}
+#dashHeading strong{font-size:18px;overflow-wrap:anywhere}
+#dashHeading small{color:inherit}
+#dashHeading button{margin:0;background:var(--surface);color:var(--link);white-space:nowrap}
+.ops-row{font-size:14px;border-bottom:1px solid var(--rule);padding:10px 0}
+.ops-row strong{text-align:right;font-weight:600}
+#dashboardPane .ops-state{white-space:nowrap}
+.metric-heading{flex-wrap:wrap}.metric-heading h3{margin:0}
+.ops-range{display:flex;gap:3px;padding:3px;background:var(--field);border-radius:10px}
+.ops-range button{padding:6px 10px;font-size:13px}
+.ops-range [aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.ops-summary{background:var(--field);padding:16px 4px}
+.ops-metric strong{font-size:clamp(19px,2.1vw,30px);font-weight:600}
+#dashboardPane .ops-table{margin:10px 0}
+#dashboardPane details{margin-top:14px}
+.pane .emptyState{color:var(--muted);margin:20px 0}
+@media(max-width:870px){#preferences,.overview{display:block}.links,.overview>div:first-child{margin-bottom:22px}.pane{padding-inline:16px}}
+@media(max-width:720px){aside{padding:4px 6px;border-radius:0}.brand{display:none}main{gap:6px}nav{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:2px}nav button{justify-content:center;white-space:nowrap;padding:7px 4px;font-size:13px}nav svg{display:none}#editor{grid-template-columns:1fr}#memoryPane .line{display:block}#editor :is(input,textarea){font-size:16px}header{padding:10px 16px}}
+@media(min-width:721px) and (max-height:470px){
+ aside{padding:10px}.brand{margin-bottom:10px}#account{display:none}
+ nav button{padding:8px 12px}
+}
+@media(min-width:721px) and (max-height:360px){
+ .brand{display:none}nav{gap:2px}nav button{padding:clamp(4px,calc(8vh - 15px),10px) 10px}
+}
 `;
 
 export function historyPage(nonce,desktop=false){
@@ -141,6 +191,9 @@ ${operationsStyle}
 #popup .section-link{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;padding:13px 15px;background:var(--soft);color:var(--soft-ink);font-weight:600}
 .section-link::after{content:"›";font-size:20px;line-height:1}
 #popup h3.group{border-top:1px solid var(--rule);padding-top:16px;margin:18px 0 4px;font-size:15px}
+#popup .categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
+#popup .categories label{padding:8px 0}
+@media(max-width:400px){#popup .categories{grid-template-columns:1fr}}
 #popup .slot{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
 #popup .slot input[type=time]{width:140px;padding:8px;font-size:16px}
 #popup .slot input:disabled{opacity:.6}
@@ -284,7 +337,7 @@ function notice(text){
  noticeTimer=setTimeout(()=>el("alarm").textContent="",4500);
 }
 function failure(status){
- if(status===401||!el("alarm"))return;
+ if(status===401||status==="obsolete"||!el("alarm"))return;
  const msg=({400:"请检查日期、内容长度或敏感信息。",403:"验证码有误或已失效，请核对后重试。",409:"内容或验证状态已变化，请重新打开并确认。",412:"当前绑定或共享范围与恢复空间不一致。请先在资料页核对 QQ 共享，恢复原授权范围后再切回原空间。",503:"存档暂时不可用，请稍后再试。"})[status]||"请求失败，请检查网络后重试。";
  if(pop.open)el("err").textContent=msg;else notice(msg);
 }
@@ -299,24 +352,146 @@ function button(text,fn,style){
  return b;
 }
 const desktop=${desktop};
-const settingsPane=node("section");
+let activePage="",profileData,summaryAt=0,notesData,chatAt=0,chatPending=false,workspace={},closed=false;
+const panes={},pendingReads=new Map();
+const routes=[
+ ["dashboard","仪表盘","M3 3h7v7H3z M14 3h7v5h-7z M3 14h7v7H3z M14 12h7v9h-7z"],
+ ["home","聊天记录","M5 4h14q2 0 2 2v10q0 2-2 2H9l-5 3v-3q-2 0-2-2V6q0-2 3-2z M7 9h9M7 13h6"],
+ ["memory","记忆","M5 4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v17l-7-5-7 5z M9 7h6"],
+ ["profile","资料","M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0"],
+ ["settings","机器人设置","M3 7h6m4 0h8M3 17h11m4 0h3 M13 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"],
+ ["backup","备份与恢复","M3 4v6h6 M3 10a9 9 0 1 1 2 8 M12 7v6l3 2"]
+];
 if(desktop){
- settingsPane.id="preferences";
- el("thread").before(settingsPane);
- el("settings").parentNode.prepend(el("settings"));
- el("settings").textContent="机器人设置";
- el("home").classList.remove("on");
- el("title").textContent="机器人设置";
+ const nav=el("home").parentNode;
+ nav.setAttribute("aria-label","日常管理");
+ for(const [id,name,path] of routes){
+   const b=el(id)||node("button");b.id=id;b.textContent=name;b.className="";
+   const icon=document.createElementNS("http://www.w3.org/2000/svg","svg");
+   const d=document.createElementNS(icon.namespaceURI,"path");d.setAttribute("d",path);
+   for(const [key,value] of Object.entries({viewBox:"0 0 24 24",stroke:"currentColor","stroke-width":"1.8",fill:"none","stroke-linejoin":"round","stroke-linecap":"round","aria-hidden":"true"}))icon.setAttribute(key,value);
+   icon.append(d);b.prepend(icon);nav.append(b);
+   if(id==="home")continue;
+   const pane=node("section",undefined,"pane");
+   pane.id=id==="settings"?"preferences":id+"Pane";
+   pane.setAttribute("aria-labelledby",id);
+   pane.hidden=true;panes[id]=pane;thread.before(pane);
+ }
+ document.querySelector(".brand small").textContent="日常管理";
 }
-function selectPage(isSettings){
- if(!desktop)return;
- settingsPane.hidden=!isSettings;
- layout.classList.toggle("preferences",isSettings);
- el("home").classList.toggle("on",!isSettings);
- el("settings").classList.toggle("on",isSettings);
- el("title").textContent=isSettings?"机器人设置":"聊天记录";
+const settingsPane=panes.settings;
+let settingsData;
+let epoch=0;
+const cached=new Map();
+function invalidate(){
+ epoch++;cached.clear();pendingReads.clear();chatAt=summaryAt=0;notesData=null;
 }
+function readOnce(body,path="manage",ttl=0){
+ const key=JSON.stringify([path,body]),hit=cached.get(key);
+ if(hit&&hit.until>Date.now())return Promise.resolve(hit.value);
+ if(pendingReads.has(key))return pendingReads.get(key);
+ const version=epoch;
+ const task=api(body,path).then(value=>{
+   if(closed||version!==epoch)throw "obsolete";
+   if(ttl)cached.set(key,{value,until:Date.now()+ttl});
+   return value;
+ }).finally(()=>{if(pendingReads.get(key)===task)pendingReads.delete(key)});
+ pendingReads.set(key,task);
+ return task;
+}
+function choose(id){
+ activePage=id;
+ layout.classList.toggle("preferences",id!=="home");
+ for(const [key,name] of routes){
+   const current=key===id,b=el(key);
+   b.classList.toggle("on",current);
+   if(current){b.setAttribute("aria-current","page");el("title").textContent=name}
+   else b.removeAttribute("aria-current");
+   if(panes[key])panes[key].hidden=!current;
+ }
+}
+function pageError(id,error){
+ if(closed||error===401||error==="obsolete"||id!==activePage)return;
+ const where=panes[id]||thread;
+ where.replaceChildren(node("p","暂时无法加载，请检查连接后重试。","emptyState"),button("重新加载",()=>navigate(id,true),"primary"));
+}
+let pageTurn=0;
+async function navigate(id,force=false){
+ if(closed||!force&&activePage===id)return;
+ const turn=++pageTurn;
+ choose(id);
+ const pane=panes[id]||thread;
+ if(!pane.firstChild)pane.append(node("p","正在读取…","emptyState"));
+ try{
+   if(!profileData){
+     const [profile,report]=await Promise.all([sessionRead||startSession(),readOnce({op:"summary"})]);
+     if(turn!==pageTurn)return;
+     profileData=profile;sync(report);
+   }
+   if(turn!==pageTurn)return;
+   if(id==="profile"){if(!el("editor"))profileEditor();return}
+   if(!data||force||Date.now()-summaryAt>30000){
+     const report=await readOnce({op:"summary"});
+     if(turn!==pageTurn)return;
+     sync(report);
+   }
+   if(turn!==pageTurn)return;
+   if(id==="settings"&&(force||settingsData!==data))settings();
+   if(id==="dashboard")await operations(dashboardDays,force);
+   if(id==="backup")await backups();
+   if(id==="memory"&&notesData!==data.notes)notes();
+   if(id==="home"){
+     if(!chatPending&&(force||Date.now()-chatAt>20000))await render(page);
+     else if(q.value.trim())el("title").textContent="搜索结果";
+   }
+ }catch(e){if(turn===pageTurn)pageError(id,e)}
+}
+function profileEditor(){
+ const form=node("form"),fields={};form.id="editor";form.autocomplete="off";
+ const initial=profileData;
+ for(const [key,name,max,hint] of [
+   ["nickname","怎么称呼你",40,"例如 Max"],["english","英语水平",80,"例如 日常交流没问题"],
+   ["interests","兴趣爱好",200,"公路骑行、独立音乐，最近在学做面包"],
+   ["style","喜欢怎样聊天",200,"例如 吐槽时先听我说"],
+   ["about","关于你",320,"生活习惯、长期目标或正在做的项目"],
+   ["recent","最近想聊的事",300,"例如 明天有场面试"]]){
+   const label=node("label",name),field=node(max<=80?"input":"textarea");
+   field.name=key;field.id=key;field.maxLength=max;field.value=initial.fields[key]||"";field.placeholder=hint;
+   if(max>80)field.rows=max>200?3:2;
+   fields[key]=field;label.append(field);form.append(label);
+ }
+ const row=node("div",undefined,"actions");
+ const save=node("button","保存资料","primary");save.type="submit";
+ const remove=button("清空资料",()=>show("清空手填资料？",[node("p",initial.single?"仅清空手填内容。":"清空可能会停止两端共享并使原共享存档暂时无法访问，建议先备份。")],
+   [button("继续验证",()=>submit("delete"),"danger")]),"danger");
+ remove.type="button";remove.hidden=!Object.keys(initial.fields).length;
+ const hint=node("small",(initial.recentDate?"近况记录于 "+initial.recentDate+"。":"")+"近况保留在此，14 天后不再当作近况。");
+ row.append(hint,remove,save);form.append(row);
+ panes.profile.replaceChildren(node("p","按需填写就好。手填内容独立保存，Alex 也会根据你的记忆设置从日常聊天中了解你。"),form);
+ async function submit(path){
+   if(save.disabled)return;
+   const body={revision:initial.revision};
+   if(path==="save")Object.assign(body,{fields:Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,f.value])),shareQQ:!!initial.shareQQ});
+   for(const field of form.elements)field.disabled=true;
+   try{
+     await verified(body,async result=>{
+       if(result.revoked){lock();return}
+       if(pop.open)pop.close();
+       profileData=result;invalidate();profileEditor();
+       if(path==="delete"&&initial.shareQQ&&!result.shareQQ){lock();return}
+       notice(path==="save"?"资料已保存。":"手填资料已清空。");
+       if(activePage&&activePage!=="profile")await navigate(activePage,true);
+     },path);
+   }catch(e){
+     if(e===409)notice("资料已变更，请先复制未保存的输入，再重新进入日常管理。");
+     else throw e;
+   }finally{for(const field of form.elements)field.disabled=false}
+ }
+ form.onsubmit=event(e=>{e.preventDefault();return submit("save")});
+}
+
 function lock(){
+ if(closed)return;closed=true;invalidate();
  clearTimeout(expireTimer);clearTimeout(searchTimer);sequence++;calendarRequest++;
  data=previous=null;
  document.body.replaceChildren();
@@ -327,10 +502,13 @@ async function api(body,path="manage"){
  const response=await fetch("/api/"+path,{method:"POST",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
  if(response.status===401){lock();throw 401}
  if(path==="word-file"&&response.status===422)return response.json();
+ if(desktop&&path==="manage"&&["setting","note","remove","enable","restoreFinish","dropSpace","switchSpace"].includes(body.op)&&response.ok&&response.status!==202)invalidate();
  if(!response.ok)throw response.status;
  return response.json();
 }
 function sync(dataIn){
+ summaryAt=Date.now();
+ if(data!==dataIn&&data){notesData=null;chatAt=0}
  data=dataIn;layout.classList.toggle("ready",data.settings.initialized);
  el("account").textContent=(data.shared?"微信与 QQ":data.qqOnly?"仅 QQ":"仅微信")+" · "+data.total+" 条存档";
  el("hint").textContent=data.warning?"部分记录可能缺失":!data.settings.enabled?"存档未开启或已暂停":data.memoryOff?"记忆已暂停":"北京时间 · 共 "+data.total+" 条存档";
@@ -351,7 +529,8 @@ function filters(){return {q:q.value.trim(),platform:side.value,start:dateBox.va
 async function refreshCalendar(){
  const who=++calendarRequest;
  try{
-  const info=await api({op:"calendar",...filters(),month:period});
+  const request={op:"calendar",...filters(),month:period};
+  const info=await (desktop?readOnce(request):api(request));
   if(who===calendarRequest)updateDays(info);
  }catch(e){failure(e)}
 }
@@ -387,7 +566,7 @@ function bubble(m,word){
  return row;
 }
 async function render(position={},scroll){
- if(desktop&&!settingsPane.hidden)return;
+ if(desktop&&activePage!=="home"){chatAt=0;return}
  const who=++sequence;
  const request=filters(),word=request.q.toLowerCase();
  if(!data.settings.initialized){
@@ -401,11 +580,20 @@ async function render(position={},scroll){
    thread.replaceChildren(intro);
    return;
  }
- const [response]=await Promise.all([api({op:"list",...request,...position}),refreshCalendar()]);
+ let response;
+ if(desktop)chatPending=true;
+ try{
+   const list={op:"list",...request,...position};
+   [response]=await Promise.all([desktop?readOnce(list):api(list),refreshCalendar()]);
+ }catch(e){
+   if(desktop&&who===sequence&&e!=="obsolete"){chatAt=0;pageError("home",e);return}
+   throw e;
+ }finally{if(who===sequence)chatPending=false}
+
  if(who!==sequence)return;
- page=position;
+ page=position;chatAt=Date.now();
  const {rows,older,newer}=response;
- el("title").textContent=word?"搜索结果":"我和 Alex";el("back").hidden=!previous;
+ if(!desktop||activePage==="home")el("title").textContent=word?"搜索结果":desktop?"聊天记录":"我和 Alex";el("back").hidden=!previous;
  thread.replaceChildren();
  if(older&&rows.length)thread.append(button("↑ 更早的消息",()=>render({before:rows[0].id}),"page"));
  let day=null,anchor;
@@ -438,12 +626,14 @@ for(const field of [q,side,dateBox])field.oninput=event(async()=>{
 });
 async function reset(){
  clearTimeout(searchTimer);previous=null;period=q.value=side.value=dateBox.value="";
+ invalidate();
  sync(await api({op:"summary"}));
- if(desktop&&!settingsPane.hidden){settings();return}
+ if(desktop&&activePage!=="home"){if(activePage==="memory")notes();else if(activePage==="settings")settings();return}
  await render();
 }
-el("home").onclick=el("recent").onclick=event(async()=>{selectPage(false);await reset()});
-el("profile").onclick=()=>location.assign("/profile/edit");
+el("recent").onclick=event(reset);
+if(!desktop)el("home").onclick=event(reset);
+if(!desktop)el("profile").onclick=()=>location.assign("/profile/edit");
 el("logout").onclick=event(async()=>{await api(desktop?{devices:true}:{},"logout");lock()});
 function checkbox(title,checked,fn){
  const label=node("label",title),box=node("input");box.type="checkbox";box.checked=checked;
@@ -481,14 +671,38 @@ async function companionSettings(){
    node("small","开启后可结合近况、心情和上次没聊完的事。近况跟进也适用于晚间问候。"),
    node("h3","资讯与发现","group"),
    option("news","按兴趣分享公开资讯"),
-   node("small","在 Alex 这里根据近期兴趣挑选媒体和文章。资讯网站只收到公共栏目请求。"),
-   option("tech","科技与开发"),option("games","游戏"),option("markets","财经"),
-   option("cars","汽车与赛车"),option("more","旅行、摄影、科学、文化等"),
+   node("small","根据近期聊天和偏好在允许的栏目里挑选内容。聊天、笔记和资料不会发给资讯网站。"));
+ const categories=node("div",undefined,"categories");
+ const labels={tech:"科技与开发",games:"游戏",markets:"财经",cars:"汽车与赛车",
+   ...(status.customTopics?{travel:"旅行与户外",photo:"摄影",science:"科学与太空",culture:"文化与艺术",
+     music:"音乐",film:"影视与动漫",food:"美食与烘焙",sports:"体育与健身"}:{more:"其他栏目"})};
+ for(const [key,text] of Object.entries(labels))categories.append(option(key,text));
+ items.push(categories);
+ let topics,consent;
+ if(status.customTopics){
+   topics=node("textarea");topics.rows=3;topics.maxLength=1620;topics.placeholder="例如 birdwatching、pottery、chess";
+   topics.setAttribute("aria-label","自定义公开主题");
+   topics.value=values.custom.join("\n");
+   consent=checkbox("允许用以上主题搜索 Google 新闻",!!values.custom.length,()=>{});
+   topics.oninput=()=>{consent.lastChild.checked=false};
+   items.push(node("h3","自定义公开主题","group"),topics,
+     node("small","每行一个英文关键词，最多 20 个。只填写可公开的兴趣，勿填姓名、联系方式或账号。修改后需重新勾选，清空并保存可停止搜索。"),
+     consent);
+ }else items.push(node("small","升级机器人后可单独选择更多栏目或添加自定义主题。"));
+ items.push(
    option("explore","偶尔探索新兴趣"),
    node("small","只在允许的栏目中探索，分享一次不会把它当成你的固定爱好。"),
    node("small","关闭资讯和跟进后，仍可能收到轻松的英文闲聊。"));
  show("主动陪伴",items,[button("返回设置",settings),button("保存",async()=>{
    if(values.enabled&&!(values.WeChat&&!data.qqOnly)&&!(values.QQ&&(data.shared||data.qqOnly))){el("err").textContent="请至少选择一个平台，或关闭主动陪伴。";return}
+   if(topics){
+     const list=topics.value.split(/[、，\n]+/).map(v=>v.trim()).filter(Boolean);
+     if(list.length>20||list.some(v=>v.length<2||v.length>80||!/[a-z]{2}/i.test(v))||new Set(list.map(v=>v.toLowerCase())).size!==list.length){
+       el("err").textContent="请填写不重复的英文主题，每项 2～80 个字符，最多 20 项。";return;
+     }
+     if(list.length&&!consent.lastChild.checked){el("err").textContent="请确认可公开搜索这些主题，或清空主题后保存。";return}
+     values.custom=list;
+   }
    await api({op:"setCompanion",revision:status.revision,values,resume});
    if(pop.open&&items[0].isConnected)settings("主动陪伴设置已保存。");
  },"primary")]);
@@ -685,7 +899,19 @@ async function growth(page=0){
 function settings(saved){
  const prefs=data.settings;
  const option=(title,key,value)=>checkbox(title,value,async checked=>{
-   sync(await api({op:"setting",key,value:checked}));settings();await render();
+   const result=await api({op:"setting",key,value:checked});sync(result);
+   if(desktop&&activePage!=="settings"){
+     if(activePage==="memory")notes();
+     if(activePage==="dashboard")await operations(dashboardDays);
+     notice("已保存。");return;
+   }
+   settings();await render();
+   if(desktop){
+     const label=Array.from(settingsPane.querySelectorAll("label")).find(e=>e.textContent===title);
+     const saved=node("small","已保存 · "+(key==="learning"?learningState():checked?"已开启":"已关闭"),"settingSaved");
+     saved.setAttribute("role","status");label?.after(saved);
+     setTimeout(()=>saved.remove(),4000);
+   }
  });
  const contents=[node("h3","提醒与多模态","group"),
    button(data.single?"问候、语音与图片":"微信",()=>channelSettings(data.qqOnly?"QQ":"WeChat"),"section-link")];
@@ -693,8 +919,7 @@ function settings(saved){
  if(data.companion)contents.push(button("主动陪伴",companionSettings,"section-link"));
  if(data.speaking)contents.push(button("英语成长",()=>growth(),"section-link"));
  contents.push(button("我的生词本",()=>wordBook(),"section-link"),
-   button("运行与用量",()=>operations(),"section-link"),
-   button("备份与恢复",()=>backups(),"section-link"),
+   ...(!desktop?[button("运行与用量",()=>operations(),"section-link"),button("备份与恢复",()=>backups(),"section-link")]:[]),
    node("h3","存档与记忆","group"),
    node("p",(data.shared?"微信与 QQ 已互通":data.qqOnly?"当前仅 QQ":"当前仅微信")+" · "+data.total+" 条存档，"+data.recent+" 条近期消息。"));
  if(prefs.initialized){
@@ -703,7 +928,8 @@ function settings(saved){
    node("small","仅保存可处理的图片和音频。没有文字转写的来信录音不会存档。录音可能转换为 WAV。附件占用额外存储空间，可能产生费用。关闭后保留已存文件。"),
    option("允许 Alex 检索存档","recall",prefs.recall),node("small","关闭后仍可在网页查看。近期上下文和长期笔记独立使用。"));
  }
- contents.push(option("自动学习长期笔记","learning",!data.learningOff));
+ contents.push(option("自动学习长期记忆","learning",!data.learningOff),
+   node("small","关闭自动学习后，已有记忆继续使用，仍可手动编辑。"));
  if(data.memoryOff)contents.push(option("恢复记忆","memory",false));
  else contents.push(button("暂停记忆并清空近期对话",()=>verified({op:"setting",key:"memory",value:false},async info=>{
     sync(info);settings();await render()
@@ -716,8 +942,7 @@ function settings(saved){
  if(saved&&!desktop)contents.unshift(node("p",saved,"subtle"));
  if(desktop){
    if(pop.open)pop.close();
-   sequence++;calendarRequest++;clearTimeout(searchTimer);
-   selectPage(true);
+   if(activePage!=="settings"){if(saved)notice(saved);return}
    const grid=node("div",undefined,"links");
    const fields=node("div",undefined,"options");
    for(const item of contents){
@@ -732,7 +957,8 @@ function settings(saved){
    const cards=node("div");
    cards.append(heading,grid);
    if(!prefs.initialized)fields.insertBefore(button("前往聊天记录开启存档",()=>el("home").click(),"tag"),fields.querySelector("label"));
-   settingsPane.replaceChildren(cards,fields);
+   for(const label of fields.querySelectorAll("label"))if(label.textContent==="自动学习长期记忆")label.classList.add("learn");
+   settingsPane.replaceChildren(cards,fields);settingsData=data;
    if(saved)notice(saved);
    return;
  }
@@ -741,7 +967,11 @@ function settings(saved){
 if(desktop){
  el("logout").textContent="退出并撤销授权";
  window.addEventListener("message",event(e=>{
-   if(e.source!==parent||e.origin!==location.origin||!data)return;
+   if(e.source!==parent||e.origin!==location.origin)return;
+   if(e.data?.kind==="alex-info"){
+     workspace=e.data;updateIdentity();return;
+   }
+   if(!data)return;
    if(e.data==="alex-wechat"||e.data==="alex-qq"){
      if(e.data==="alex-qq"&&!data.shared&&!data.qqOnly)return notice("尚未连接 QQ");
      show("提醒与多模态",[node("p","正在加载…")]);
@@ -749,7 +979,7 @@ if(desktop){
    }
  }));
 }
-el("settings").onclick=event(async()=>{sync(await api({op:"summary"}));settings()});
+if(!desktop)el("settings").onclick=event(async()=>{sync(await api({op:"summary"}));settings()});
 function editNote(n){
  const input=node("input");input.value=n?.quote||"";input.maxLength=80;input.placeholder="最多 80 个字符";
  show(n?"修改并固定记忆":"固定一条记忆",[node("p","固定的内容不会被自动学习改写。原对话保持不变。"+(n?.past?.length?"保存后只保留这里的说法，移除这条笔记的变化记录。":"")),input],
@@ -764,6 +994,7 @@ function noteHistory(n){
  for(const p of n.past.slice().reverse())details.append(node("p",noteSource(p)+"\n"+p.quote));
  return details;
 }
+function learningState(){return data.memoryOff?"记忆已暂停":data.learningOff?"仅手动维护":"自动学习中"}
 function notes(){
  const filters=node("div",undefined,"memory-filters"),search=node("input"),type=node("select");
  search.type="search";search.placeholder="搜索记忆和过往说法";search.setAttribute("aria-label",search.placeholder);
@@ -793,19 +1024,28 @@ function notes(){
  }
  search.oninput=type.onchange=()=>draw();
  draw();
- show("Alex 的记忆",[filters,count,list],[button("新增固定记忆",()=>editNote(),"primary")]);
+ const add=button("新增固定记忆",()=>editNote(),"primary");
+ if(desktop){
+   if(pop.open)pop.close();
+   const state=node("div",undefined,"learning-state");
+   state.append(count,button(learningState()+" · 设置",async()=>{
+     await navigate("settings");
+     if(activePage==="settings")settingsPane.querySelector(".learn input")?.focus();
+   }));
+   filters.append(add);panes.memory.replaceChildren(filters,state,list);notesData=data.notes;
+ }else show("Alex 的记忆",[filters,count,list],[add]);
 }
-el("memory").onclick=event(async()=>{sync(await api({op:"summary"}));notes()});
+if(!desktop)el("memory").onclick=event(async()=>{sync(await api({op:"summary"}));notes()});
 
 ${operationsPage()}
 ${backupPage()}
-async function verified(request,done){
- const verb=({backup:"备份",restore:"恢复",switchSpace:"切换",dropSpace:"删除",export:"导出",setting:"暂停"})[request.op]||"删除";
- const res=await api(request);
+async function verified(request,done,path="manage"){
+ const verb=path==="delete"?"清空":({backup:"备份",restore:"恢复",switchSpace:"切换",dropSpace:"删除",export:"导出",setting:"暂停"})[request.op]||"删除";
+ const res=await api(request,path);
  if(!res.verify)return done(res);
  const code=node("input");code.dataset.privateCode="";code.autocomplete="off";code.placeholder="AX-XXXX-XXXX-XXXX";code.maxLength=20;
  show("二次验证",[node("p","在微信或已授权的 QQ 私聊里向 Alex 发送以下指令，核对操作后，在 5 分钟内粘贴验证码。不要重新申请登录链接。"),commandCopy("/verify"),code],
-  [button("确认"+verb,async()=>done(await api({...request,code:code.value.trim()})),"primary")]);
+  [button("确认"+verb,async()=>done(await api({...request,code:code.value.trim()},path)),"primary")]);
  code.focus();
 }
 let previewRequest=0;
@@ -869,11 +1109,17 @@ function range(remove){
 }
 window.addEventListener("pagehide",()=>{document.body.replaceChildren()});
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
-event(async()=>{
- const session=await api({},"read");
- expireTimer=setTimeout(lock,Math.max(0,session.expires-Date.now()));
- if(desktop){sync(await api({op:"summary"}));settings()}
- else await reset();
-})();
+let sessionRead;
+function startSession(){
+ sessionRead=api({},"read").then(session=>{
+   expireTimer=setTimeout(lock,Math.max(0,session.expires-Date.now()));
+   return session;
+ }).catch(e=>{sessionRead=null;throw e});
+ return sessionRead;
+}
+if(desktop){
+ for(const [id] of routes)el(id).onclick=event(()=>navigate(id));
+ navigate("dashboard");
+}else event(async()=>{await startSession();await reset()})();
 </script></html>`;
 }

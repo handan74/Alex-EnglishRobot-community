@@ -1,4 +1,15 @@
 const messages={
+  lifeChanged:"确认已过期或当前机器人已变化。请返回并重新预览。",
+  lifeNetwork:"无法核对云端。请先检查网络、部署工具和登录权限，保留管理记录后重试。",
+  lifeUncertain:"远端操作结果未确认。请在 Cloudflare 核对实际状态，管理记录已保留。若已删除，只移除本机记录即可。",
+  lifeRemoteDone:"云端已确认删除，本机仍有配置未清理。请解除文件占用后单独移除管理记录。",
+  lifeStorage:"无法独占或安全核对存储。请先关闭其他使用此机器人的进程，检查文件和权限，再重试。",
+  lifePartial:"清理未完成，机器人可能已停收，部分文件可能已移除。请检查存储权限，重新预览剩余内容。",
+  protectedBot:"已保护原部署或缺少本机安装凭据。只能移除管理记录，无法删除云端。",
+  sharedBot:"发现域名、路由或共享引用，或无法确认它们为空。已阻止删除，保留云端部署。",
+  oldBot:"当前云端版本尚不支持停用。请先升级机器人，再回来核对。",
+  botLabel:"请输入 1 至 32 个字符的管理名称，不能包含控制字符。",
+  otherRunning:"另一台机器人仍在本机运行或保留临时绑定。请先切换过去处理，避免更新时中断收信或丢失数据。",
   deviceUpgrade:"请先更新云端机器人，再确认这台设备。",
   settingsUnavailable:"暂时无法连接设置服务。请核对网络、Cloudflare 登录状态和机器人版本。",
   noSettings:"云端未启用私人网页。请先在部署中配置 HTTPS 地址。",
@@ -46,7 +57,7 @@ const messages={
   planModel:"请重新获取可用模型并选择。",
   planReply:"未收到完整的 ChatGPT 回复，请稍后重试。",
   planCapability:"当前套餐或模型不支持这项功能，请换用其他模型或 API Key。",
-  planCloud:"Cloudflare 部署请使用 API Key。ChatGPT 登录可用于电脑和自有服务器。",
+  planCloud:"Cloudflare 部署请使用 API Key。ChatGPT 登录可用于电脑和自建服务器。",
   probeConsent:"请先核对服务商并勾选授权。",
   probeFields:"请检查 HTTPS 接口地址、API Key 和模型 ID。",
   probeList:"未能读取模型列表。部分服务商不支持列表，请手填模型 ID 后测试回复。",
@@ -80,7 +91,7 @@ const messages={
 };
 const control=(op,data={})=>api("control",{op,...data});
 const box=$("details"),feedback=$("feedback");
-const panels=["picker","host","cloud","found","configure","scan","pairing","loginBox","successBox"];
+const panels=["lifePanel","botPicker","picker","host","cloud","found","configure","scan","pairing","loginBox","successBox"];
 const mediaKeys=["pdfModel","imageModel","speechModel","audioModel","visionModel","voice"];
 let deployment,updateLink=false;
 let state={},channel,action,job,cloudTarget,working=false,watch;
@@ -240,9 +251,18 @@ function pairing(code,cloud=false){
   show("pairing","完成 QQ 配对");
 }
 let lastLiveCheck;
+function renderCheckDigest(){
+  const current=lastLiveCheck;
+  const valid=!!(current&&state.active&&state.running&&current.bot===config.bot&&current.runId===state.runId);
+  const button=$("openChecks");
+  $("checkDigest").hidden=!valid;
+  $("checkDigest").textContent=valid?current.label:"";
+  button.title=valid?"功能自检 · "+current.label:"功能自检";
+  if(valid)button.dataset.result=current.partial?"partial":"passed";
+  else delete button.dataset.result;
+}
 function platformSummary(){
   if(state.active&&state.features){
-    if(lastLiveCheck?.runId&&lastLiveCheck.runId===state.runId)return lastLiveCheck.label;
     return "语音合成"+(state.features.speech?"已配置":"未配置")+" · AI 生图"+(state.features.draw?"已配置":"未配置");
   }
   if(state.cloud)return "可检查已部署的 Cloudflare 配置。";
@@ -250,15 +270,7 @@ function platformSummary(){
   return config.remote?"关闭 SSH 隧道后，服务器上的 Alex 会继续运行。":"同一个 Alex，可以从微信或 QQ 继续聊。";
 }
 let installationView=false;
-const menu=$("moreActions"),space=$("workspace");
-menu.addEventListener("toggle",()=>{
-  if(!menu.matches(":popover-open"))return;
-  const r=$("more").getBoundingClientRect();
-  menu.style.left=Math.max(4,r.right-menu.offsetWidth)+"px";
-  menu.style.top=Math.max(4,Math.min(r.bottom+6,innerHeight-menu.offsetHeight-6))+"px";
-});
-menu.addEventListener("click",()=>menu.hidePopover(),true);
-window.addEventListener("resize",()=>menu.hidePopover());
+const space=$("workspace");
 let spaceKey;
 function desktop(op,extra={}){
   let browser="";
@@ -284,14 +296,32 @@ async function resumeSpace(key){
 function lockSpace(){
   sessionStorage.removeItem("privateToken");
   space.hidden=true;
+  $("retrySpace").hidden=true;
   space.removeAttribute("src");
   $("gate").hidden=false;
 }
 function showSpace(){
+  if(space.hasAttribute("src")&&!space.hidden)return;
   $("gate").hidden=true;
   space.hidden=false;
   space.src="/history";
 }
+function workspaceInfo(){
+  if(space.hidden)return;
+  space.contentWindow?.postMessage({kind:"alex-info",name:managementName(config.bot,config.botLabel),
+    host:state.cloud?"Cloudflare":config.remote?"自建服务器":"本机服务器",
+    model:state.cloud?"":state.model,target:state.deployment?.target,version:config.version},location.origin);
+}
+space.addEventListener("load",()=>{
+  if(space.hidden)return;
+  try{if(space.contentDocument?.querySelector("#dashboard"))return workspaceInfo()}catch{}
+  space.hidden=true;
+  $("gate").hidden=false;
+  $("gateTitle").textContent="暂时无法连接管理服务";
+  $("gateInfo").textContent="请检查客户端或 SSH 连接，重新加载不会修改机器人配置。";
+  $("retrySpace").hidden=false;
+});
+$("retrySpace").onclick=()=>{$("retrySpace").hidden=true;showSpace()};
 window.addEventListener("message",event=>{
   if(event.origin!==location.origin||event.source!==space.contentWindow||event.data!=="alex-lock")return;
   lockSpace();
@@ -305,20 +335,25 @@ function dailyView(){
     if(key&&sessionStorage.privateToken)showSpace();
     else if(key)resumeSpace(key);
   }
+  if(!$("retrySpace").hidden)return;
   const available=state.cloud||state.running&&(state.wx||state.paired);
   $("private").hidden=!available;
-  $("gateTitle").textContent=available?"机器人设置":state.running?"等待 QQ 配对":"机器人尚未启动";
-  $("gateInfo").textContent=available?"验证后可在这里调整问候、语音与记忆，查看资料和聊天记录。":
+  $("gateTitle").textContent=available?"日常管理":state.running?"等待 QQ 配对":"机器人尚未启动";
+  $("gateInfo").textContent=available?"验证后即可查看仪表盘、聊天记录、记忆和资料，管理设置与备份。":
     state.running?"点击上方「继续配对」，完成后即可进入设置。":"点击上方「"+(state.active?"启动收信":"恢复运行")+"」加载已保存的设置。";
 }
-$("viewMode").onclick=()=>{
-  installationView=!installationView;
-  render(state);
-};
+$("continuePair").onclick=()=>pairing(state.pair);
+for(const id of ["showDaily","showSetup"]){
+  $(id).onclick=()=>{
+    if(installationView===(id==="showSetup"))return;
+    installationView=id==="showSetup";
+    render(state);
+  };
+}
 function render(current){
-  state=current;planStatus(current);
+  state=current;planStatus(current);renderCheckDigest();
   const {active,saved,wx,qq,paired,running,shared,persist}=state;
-  $("platformTitle").textContent=(config.remote?"自有服务器 · ":"")+(wx&&qq?"管理聊天平台":"接入聊天平台");
+  $("platformTitle").textContent=(config.remote?"自建服务器 · ":"")+(wx&&qq?"管理聊天平台":"接入聊天平台");
   if(config.remote){
     $("trialHint").textContent="通过服务器测试模型和语气，消息不会发到微信或 QQ。";
     $("persistPlace").textContent="服务器上的";
@@ -327,11 +362,17 @@ function render(current){
   const linked=state.deployment?.linked;
   $("daily").hidden=!daily;
   document.querySelector("main").hidden=daily;
-  $("viewMode").textContent=daily?"安装与配置":"返回日常管理";
-  $("manager").hidden=!managed;
-  if(daily)$("platformTitle").textContent=(config.remote?"自有服务器 · ":"")+(state.settings?.nickname||state.choice?.nickname||"Alex")+" · 日常管理";
+  $("platforms").hidden=daily;
+  $("modeSwitch").hidden=!managed;
+  $("showDaily").setAttribute("aria-pressed",String(daily));
+  $("showSetup").setAttribute("aria-pressed",String(!daily));
+  $("continuePair").hidden=!(daily&&running&&qq&&!paired&&!state.cloud);
+  $("manager").hidden=!managed&&!config.multiple;
+  $("bots").hidden=!managed&&!config.multiple;
+  $("runtimeBadge").hidden=!managed;
+  if(managed)deploymentBadge($("runtimeBadge"),state.cloud);
   dailyView();
-  $("toggle").hidden=!!state.cloud;
+  $("toggle").hidden=!!state.cloud||!managed;
   $("save").textContent=active?"应用到机器人":"保存到安装配置";
   $("toggle").textContent=!active?"恢复运行":running?"停止收信":"启动收信";
   $("prefs").hidden=!active&&!state.cloud;
@@ -339,17 +380,18 @@ function render(current){
 
   $("wechat").lastChild.textContent=wx?"管理微信":"接入微信";
   $("qq").lastChild.textContent=qq?(paired?"管理 QQ":"继续配对"):"接入 QQ";
-  $("runtimeTitle").textContent=active?[(running?"运行中":"已停止"),persist?"常驻保存":"临时运行",state.model].join(" · "):"检测到"+(config.remote?"服务器":"本机")+"常驻配置";
+  $("runtimeTitle").textContent=managementName(config.bot,config.botLabel);
   const status=[];
   if(wx)status.push(!running?"微信已绑定":state.retry?"微信重试中":"微信收信中");
   if(qq)status.push(!running?"QQ 已配置":(!state.ready?"QQ 连接中":paired?"QQ 已连接":"QQ 等待配对"));
   if(wx&&paired&&shared)status.push("两端同步");
-  $("running").textContent=active?status.join(" · "):"恢复后将使用已保存的密钥和平台绑定。";
+  $("running").textContent=active?[running?"运行中":"已停止",persist?"常驻保存":"临时运行",state.model,...status].filter(Boolean).join(" · "):"已保存常驻配置 · 恢复后将使用原密钥和平台绑定。";
   if(state.cloud){
-    $("runtimeTitle").textContent="Cloudflare · "+(state.deployment?.target||"已有部署记录");
+    const target=state.deployment?.target;
     $("running").textContent=deployment&&deployment.target===state.deployment?.target?
       "已核对部署 · 微信已配置 · QQ "+(deployment.qq?"已配置":"未配置")+" · 实际收发请在私聊验证":
       "已保存管理记录 · 可通过功能自检重新核对部署";
+    if(target)$("running").prepend(target+" · ");
     $("save").disabled=true;
     if(linked)notice($("saved"),"此处仅用于试聊。原部署的模型和角色保持不变。",true);
     $("prefs").textContent="管理部署";
@@ -365,6 +407,16 @@ function render(current){
     if(state.plan&&!state.planState?.enabled)$("running").append(" · 模型未授权");
   }
   if(state.fault)notice($("runtimeNote"),"收信发生异常，请查看机器人设置中的运行与用量。");
+  if(!managed&&config.multiple){
+    $("runtimeTitle").textContent="正在配置新机器人";
+    $("running").textContent="使用独立的账号和配置。可随时切回原机器人。";
+  }
+  if(installationView&&managed){
+    $("platformTitle").textContent="安装与配置";
+    $("platformHint").textContent="选择平台后，可新增机器人或管理当前连接。";
+    $("wechat").lastChild.textContent="配置微信";
+    $("qq").lastChild.textContent="配置 QQ";
+  }
   if(box.open&&!$("pairing").hidden&&$("cloudPairCheck").hidden){
     if(paired)success("QQ 已成功配对。","qq");
     else if(!current.pair&&$("pairCode"))pairing(null);
@@ -378,7 +430,163 @@ function choosePlace(){
   for(const el of document.querySelectorAll("[data-platform]"))el.hidden=el.dataset.platform!==channel;
   show("picker",(channel==="qq"?"接入 QQ":"接入微信")+" · 选择运行位置");
 }
+async function switchRobot(op,to,startChannel){
+  if(working)return;
+  working=true;
+  const controls=box.querySelectorAll("button");
+  for(const b of controls)b.disabled=true;
+  try{
+    const result=await api("bots",{op,from:config.bot,to});
+    clearTimeout(watch);
+    lockSpace();
+    sessionStorage.admin=result.admin;
+    if(startChannel)sessionStorage.setupChannel=startChannel;
+    location.reload();
+  }catch(e){
+    working=false;
+    for(const b of controls)b.disabled=false;
+    showError(e);
+  }
+}
+function managementName(id,label){
+  return label||(id==="main"?"我的机器人":"机器人 "+id.slice(0,6));
+}
+function deploymentBadge(el,cloud){
+  el.dataset.host=cloud?"cloud":config.remote?"remote":"local";
+  el.textContent=cloud?"Cloudflare":config.remote?"自建服务器":"本机服务器";
+}
+function botOption(title,detail,fn,primary=false){
+  const b=document.createElement("button"),heading=document.createElement("strong"),hint=document.createElement("small");
+  b.type="button";b.onclick=fn;
+  if(primary)b.className="primary";
+  heading.textContent=title;hint.textContent=detail;
+  b.append(heading,hint);$("botOptions").append(b);
+  return b;
+}
+function editManagementName(bot,card,trigger){
+  const form=$("botRename");
+  const field=$("botLabel");
+  const reset=$("resetBotLabel");
+  card.after(form);
+  field.value=bot.label||"";
+  field.placeholder=managementName(bot.id,"");
+  reset.hidden=!bot.label;
+  $("botScope").textContent=bot.saved||bot.cloud?
+    "仅用于管理，保存在"+(config.remote?"自建服务器":"本机")+"。聊天称呼和部署名保持不变。":
+    "临时运行期间有效，退出后清除。聊天称呼保持不变。";
+  notice(feedback,"");
+  form.hidden=false;
+  field.focus();field.select();
+  $("cancelBotLabel").onclick=()=>{form.hidden=true;notice(feedback,"");trigger.focus()};
+  async function save(label){
+    if(working)return;
+    working=true;
+    const controls=box.querySelectorAll("button,input");
+    const enabled=[...controls].filter(el=>!el.disabled);
+    for(const el of enabled)el.disabled=true;
+    try{
+      const result=await api("bots",{op:"rename",from:config.bot,to:bot.id,label});
+      form.hidden=true;
+      drawBots(result);
+      notice(feedback,label?"管理名称已保存。":"已恢复默认名称。",true);
+      $("botOptions").querySelector('[data-robot="'+bot.id+'"] .editBot').focus();
+    }catch(e){showError(e)}
+    finally{
+      working=false;
+      for(const el of enabled)el.disabled=false;
+      if(!form.hidden)field.focus();
+    }
+  }
+  reset.onclick=()=>save("");
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const value=field.value.trim();
+    if(!value){notice(feedback,messages.botLabel);field.focus();return}
+    save(value);
+  };
+}
+function drawBots({bots,current}){
+  const form=$("botRename");
+  form.hidden=true;
+  $("botOptions").after(form);
+  for(const row of $("botOptions").querySelectorAll(".botCard,.parkedBots"))row.remove();
+  const savedList=document.createElement("details");savedList.className="parkedBots";
+  const heading=document.createElement("summary");heading.textContent="已移除的机器人";savedList.append(heading);
+  for(const bot of bots){
+    const here=bot.id===current;
+    if(bot.parked){
+      const restore=botOption(managementName(bot.id,bot.label),"已移除 · 恢复到管理列表，保持停收",()=>switchRobot("restore",bot.id));
+      restore.className="quiet";restore.dataset.parked=bot.id;savedList.append(restore);
+      continue;
+    }
+    const configured=bot.cloud||bot.saved||bot.active;
+    const title=managementName(bot.id,bot.label);
+    if(here){
+      config.botLabel=bot.label;
+      if(configured){$("runtimeTitle").textContent=title;workspaceInfo()}
+    }
+    const card=document.createElement("div");
+    card.className="botCard";card.dataset.robot=bot.id;
+    const status=bot.cloud|| (bot.running?"收信中":bot.active?"已停止":bot.saved?"常驻配置":"待配置");
+    const button=botOption(configured?title:"新机器人",[here?"当前":"",status].filter(Boolean).join(" · "),
+      ()=>here?box.close():switchRobot("select",bot.id));
+    button.className="selectBot";
+    if(here)button.setAttribute("aria-current","true");
+    card.append(button);
+    if(configured){
+      const badge=document.createElement("span");
+      badge.className="hostBadge";
+      deploymentBadge(badge,bot.cloud);
+      button.append(badge);
+      const edit=document.createElement("button");
+      edit.type="button";edit.className="editBot";edit.textContent="改名";
+      edit.setAttribute("aria-label","修改管理名称 · "+title);
+      edit.onclick=()=>editManagementName(bot,card,edit);
+      card.append(edit);
+      if(here){
+        const actions=document.createElement("div");actions.className="botActions";
+        const life=document.createElement("button");life.type="button";life.className="editBot lifeButton";
+        life.textContent="停用与删除";life.onclick=()=>openLife(bot);
+        actions.append(edit,life);card.append(actions);
+      }
+    }
+    $("botOptions").append(card);
+  }
+  if(savedList.childElementCount>1)$("botOptions").append(savedList);
+}
+async function botPicker(name){
+  const label=name==="qq"?"QQ":"微信";
+  show("botPicker",name?"配置"+label:"机器人管理");
+  $("botRename").hidden=true;
+  $("botOptions").after($("botRename"));
+  $("botOptions").replaceChildren();
+  $("botHint").textContent=name?"这次要为哪个机器人配置"+label+"？":"选择要管理的机器人。";
+  $("botFoot").textContent="切换后会清空当前试聊和未保存的输入。后台运行的机器人会继续收信。";
+  if(state.active||state.saved||state.cloud){
+    botOption("新增机器人","从空白配置开始，绑定、聊天和记忆相互独立。",()=>switchRobot("create",undefined,name),true);
+  }
+  if(name){
+    botOption("管理当前机器人",managementName(config.bot,config.botLabel),()=>{
+      box.addEventListener("close",()=>{
+        installationView=false;render(state);openChannel(name);
+      },{once:true});
+      box.close();
+    });
+    return;
+  }
+  try{
+    const {bots,current}=await api("bots",{op:"list"});
+    if(!box.open||$("botPicker").hidden||$("routeTitle").textContent!=="机器人管理")return;
+    if(!config.remote)botOption("连接已有自建服务器","通过 SSH 打开服务器上的机器人管理。",()=>{channel="manage";hostPage(1)});
+    drawBots({bots,current});
+  }catch(e){showError(e)}
+}
+$("bots").onclick=()=>botPicker();
 for(const name of ["qq","wechat"])$(name).onclick=()=>{
+  if(installationView&&(state.active||state.saved||state.cloud))return botPicker(name);
+  openChannel(name);
+};
+function openChannel(name){
   channel=name;
   if(state.deployment?.linked){
     if(space.hidden)return $("private").click();
@@ -391,7 +599,7 @@ for(const name of ["qq","wechat"])$(name).onclick=()=>{
   if(state.active)return configure(name);
   if(state.cloud){document.querySelector('[data-view=cloud]').click();return}
   choosePlace();
-};
+}
 for(const b of $("routes").children)b.onclick=()=>{
   if(b.dataset.view==="desktop")return configure(channel);
   if(b.dataset.view==="host")return hostPage(0);
@@ -404,6 +612,7 @@ for(const b of $("routes").children)b.onclick=()=>{
   watchTools("cloudCheck");
 };
 let hostStep=0,linkSession,linkTimer,sshJob;
+$("manageHost").onclick=()=>hostPage(1);
 function endLink(){
   clearTimeout(linkTimer);
   if(linkSession)api("tunnel",{op:"cancel",id:linkSession.id}).catch(()=>{});
@@ -418,7 +627,8 @@ function hostPage(step){
   if(step!==2)endLink();
   hostStep=step;
   const platform=channel==="qq"?"QQ":"微信";
-  show("host",updateLink?"自有服务器 · 连接并检查更新":"自有服务器 · 接入 "+platform,updateLink?step===2?()=>hostPage(1):null:step?()=>hostPage(step-1):choosePlace);
+  if(channel==="manage"&&!updateLink)show("host","管理自建服务器",step===2?()=>hostPage(1):()=>botPicker());
+  else show("host",updateLink?"自建服务器 · 连接并检查更新":"自建服务器 · 接入 "+platform,updateLink?step===2?()=>hostPage(1):null:step?()=>hostPage(step-1):choosePlace);
   for(const [index,el] of [...$("host").querySelectorAll(".steps span")].entries()){
     el.classList.toggle("done",index<step);
     if(index===step)el.setAttribute("aria-current","step");
@@ -429,6 +639,7 @@ function hostPage(step){
   $("hostNext").hidden=step===2;
   $("hostNext").textContent=step?"连接服务器":"下一步";
   $("linkDestination").textContent="确认后优先打开已有机器人的日常管理。新机器人将继续接入 "+platform+"，沿用你选的名字、语气和难度，试聊密钥和聊天内容不会转移。";
+  if(channel==="manage")$("linkDestination").textContent="确认后进入服务器上的机器人管理。不会传送本机的模型、设置或聊天。";
   if(updateLink)$("linkDestination").textContent="确认后将一起检查客户端和服务器版本，不会修改聊天平台。";
 }
 async function waitForLink(session){
@@ -446,7 +657,7 @@ async function waitForLink(session){
       $("linkDigits").replaceChildren();
       $("linkStatus").textContent="已确认，正在进入服务器…";
       // The destination is fixed. Only the one-use ticket and public persona choices cross over.
-      location.replace("http://127.0.0.1:47821/#"+result.ticket+(updateLink?"":"."+encodeURIComponent(JSON.stringify(session.choice))));
+      location.replace("http://127.0.0.1:47821/#"+result.ticket+(updateLink||channel==="manage"?"":"."+encodeURIComponent(JSON.stringify(session.choice))));
       return;
     }
     const left=Math.ceil((session.until-Date.now())/1000);
@@ -481,13 +692,13 @@ async function checkSSH(job){
   }
 }
 task("sshExisting",async()=>{
-  const choice=updateLink?{}:selected();
+  const choice=updateLink||channel==="manage"?{}:selected();
   requestApproval(await api("tunnel",{op:"begin",channel}),choice);
 });
 task("hostNext",async()=>{
   if(!hostStep)return hostPage(1);
   if(sshJob)return hostPage(1);
-  const choice=updateLink?{}:selected();
+  const choice=updateLink||channel==="manage"?{}:selected();
   const port=$("sshPort").value.trim();
   if(!/^\d{1,5}$/.test(port))throw Error(messages.sshInput);
   const {id}=await api("ssh",{op:"start",channel,host:$("sshHost").value.trim(),user:$("sshUser").value.trim(),port:Number(port)});
@@ -603,7 +814,7 @@ function configure(mode){
   $("setupCheckBox").hidden=$("setupMedia").hidden=!(update||!state.active&&!deploy&&mode!=="cloudQQ");
   $("firstAI").hidden=mode!=="cloudQR";
   $("initialAI").checked=false;
-  $("checkHint").textContent=updatingCloud?"核对已保存的部署配置。未应用的修改不计入结果。":update?"检查当前表单，检测不会保存或更改运行配置。":"首次接入先检测主模型。缺少的能力可补配专用服务或保持关闭。";
+  $("checkHint").textContent=updatingCloud?"核对已保存的部署配置。未应用的修改不计入结果。":update?"检查当前表单，检测不会保存或更改运行配置。":"先检测主模型，再选择开启看图或听原声。缺少的能力可补配，也可仅用文字。";
   $("mediaOptions").open=$("independent").open=false;
   if(!update&&!$("setupMedia").hidden){
     serviceForm();
@@ -646,7 +857,7 @@ function configure(mode){
     for(const key of ["companion","think","speaking"])$(key).checked=!!saved[key];
     $("companion").onchange();
   }
-  $("bind").textContent=updatingCloud?"应用设置并升级 Worker":update?"应用设置并启动":deploy?"确认新建并部署":qq?(cloud?"确认绑定 QQ":"验证并获取配对码"):"获取微信二维码";
+  $("bind").textContent=updatingCloud?"应用设置并升级 Worker":update?(state.running?"应用设置并重新连接":"应用设置并保持停收"):deploy?"确认新建并部署":qq?(cloud?"确认绑定 QQ":"验证并获取配对码"):"获取微信二维码";
   show("configure",updatingCloud?"管理 Cloudflare 部署":update?"运行设置":deploy?"确认部署到 Cloudflare":qq?"接入 QQ":"接入微信",state.active||config.remote?null:choosePlace);
 }
 function serviceForm(existing={}){
@@ -658,7 +869,12 @@ function serviceForm(existing={}){
     const current=existing[key];
     summary.textContent=title+(current?" · "+(current.model?current.model+" @ "+new URL(current.base).host:"已配置或停用"):"");
     row.append(summary);
-    for(const [id,label,type] of [["base","HTTPS 接口地址","url"],["key","独立 API Key","password"],["model","模型 ID","text"],["consent","允许此服务接收请求和密钥","checkbox"],["remove","移除独立服务","checkbox"]]){
+    if(key==="speech"){
+      const hint=document.createElement("small");
+      hint.textContent="填写兼容 /audio/speech 的服务根地址（含版本路径）。须返回 MP3。音色留空时沿用朗读设置或 alloy。"+(current?.voice?" 当前独立音色 · "+current.voice:"");
+      row.append(hint);
+    }
+    for(const [id,label,type] of [["base","HTTPS 接口地址","url"],["key","独立 API Key","password"],["model","模型 ID","text"],...(key==="speech"?[["voice","音色 ID（可选）","text"]]:[]),["consent","允许此服务接收请求和密钥","checkbox"],["remove","移除独立服务","checkbox"]]){
       if(id==="remove"&&!current)continue;
       const field=document.createElement("label"),input=document.createElement("input");
       input.type=type;input.name=id;input.autocomplete="off";
@@ -690,7 +906,7 @@ function readServices(){
   for(const row of $("serviceRows").children){
     const v=serviceData(row);
     if(v.remove)services[row.dataset.kind]=null;
-    else if(v.base||v.key||v.model||v.consent)services[row.dataset.kind]=v;
+    else if(v.base||v.key||v.model||v.voice||v.consent)services[row.dataset.kind]=v;
   }
   return services;
 }
@@ -743,6 +959,7 @@ task("bind",async()=>{
   if(!$("qqFields").hidden&&scanId)data.scanId=scanId;
   else if(!$("qqFields").hidden)Object.assign(data,{appId:$("appId").value.trim(),secret:$("secret").value.trim()});
   if(!$("setupMedia").hidden)Object.assign(data,mediaDraft());
+  if(!state.active&&!$("setupMedia").hidden&&action!=="cloudUpdate")Object.assign(data.extras,initialInputs);
   if(action==="update"||action==="cloudUpdate"){
     if((data.credentials?.kind==="chatgpt"||!data.credentials&&state.plan)&&$("speaking").checked&&
        !(Object.hasOwn(data.services,"audio")?data.services.audio:state.services?.audio))
@@ -776,7 +993,7 @@ task("bind",async()=>{
   }else{
     render(result);
     if(result.qq&&!result.paired)return pairing(result.pair);
-    if(action==="update"){apply(state.settings);box.close();notice($("runtimeNote"),"已应用新设置，正在重新连接。",true)}
+    if(action==="update"){apply(state.settings);box.close();notice($("runtimeNote"),state.running?"已应用新设置，正在重新连接。":"已应用新设置，收信仍处于停止状态。",true)}
   }
 });
 async function connectedCloud(result){
@@ -805,14 +1022,18 @@ for(const op of ["cloudLogin","cloudList"])task(op,async()=>{
   list.replaceChildren();
   $("foundNote").textContent=result.partial?"部分部署未能核对。以下只列出已验证的机器人，可返回重试。":
     result.matches.length?"选择要在本机管理的机器人。":"这个账户下没有找到可管理的 Alex。请先接入微信，再添加 QQ。";
-  $("newDeployment").hidden=result.partial||channel==="qq";
+  $("newDeployment").hidden=result.partial;
+  $("newDeployment").textContent=channel==="qq"?"新建机器人 · 先接入微信，再添加 QQ":"另建一个微信机器人";
+  const known=config.multiple?(await api("bots",{op:"list"})).bots:[];
   for(const entry of result.matches){
+    const existing=known.find(bot=>bot.cloud===entry.target);
     const button=document.createElement("button"),title=document.createElement("strong"),detail=document.createElement("small");
     title.textContent=entry.target;
-    detail.textContent="账户 …"+entry.account+" · "+(entry.qq?"微信和 QQ":"微信")+" · "+(entry.current||"未标记版本")+" · 连接并管理";
+    detail.textContent="账户 …"+entry.account+" · "+(entry.qq?"微信和 QQ":"微信")+" · "+(entry.current||"未标记版本")+(existing?" · 切换到已有配置":" · 连接并管理");
     button.append(title,detail);
     button.onclick=async()=>{
       if(working)return;
+      if(existing)return switchRobot("select",existing.id);
       working=true;
       for(const b of box.querySelectorAll("button"))b.disabled=true;
       try{
@@ -950,6 +1171,15 @@ window.addEventListener("pagehide",clearSecrets);
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
 init().then(async()=>{
   await refresh();
+  const requested=sessionStorage.setupChannel;
+  delete sessionStorage.setupChannel;
+  if(sessionStorage.lifeNotice){
+    const text=sessionStorage.lifeNotice;delete sessionStorage.lifeNotice;
+    show("botPicker","操作完成");$("botOptions").replaceChildren();$("botHint").textContent=text;
+    $("botFoot").textContent="其他机器人的收信和数据保持原样。";
+    if(config.multiple)botOption("返回机器人管理","查看其他机器人或恢复已移除的配置",()=>botPicker());
+    window.dispatchEvent(new Event("alex-ready"));return;
+  }
   if(config.updateLink||(sessionStorage.updateResult&&!config.plan)){$("openUpdate").click();return}
   window.dispatchEvent(new Event("alex-ready"));
   if(state.active)apply(state.settings);
@@ -957,11 +1187,14 @@ init().then(async()=>{
     apply(state.choice);
     notice($("saved"),"调整角色后，请在「管理部署」核对并升级。",true);
   }
-  if(config.pairedChannel&&state.saved&&!state.active){
+  if(config.manageServer)return botPicker();
+  if(["wechat","qq"].includes(requested)&&!state.active&&!state.saved&&!state.cloud){
+    openChannel(requested);
+  }else if(config.pairedChannel&&state.saved&&!state.active){
     notice($("runtimeNote"),"已连接服务器。请先点「恢复运行」使用原来的配置。",true);
     $("toggle").focus();
   }else if(config.pairedChannel&&(state.active||state.cloud)){
-    notice($("runtimeNote"),"已连接服务器，正在管理原有机器人。可在上方选择需要接入的平台。",true);
+    notice($("runtimeNote"),"已连接服务器，正在管理原有机器人。可在「安装与配置」中选择要接入的平台。",true);
   }else if(config.pairedChannel)$(config.pairedChannel).click();
   else if(!state.active&&!state.cloud&&config.channel&&!state.saved)$(config.channel).click();
 }).catch(e=>{
@@ -1154,6 +1387,7 @@ init().then(async()=>{
       hint+=" 服务器由已授权的 SSH 连接管理。更新期间保持连接，收信可能短暂停顿。";
     }
     const change=install||plan.cloud||plan.serverUpgrade;
+    if(install&&state.background)throw Error(messages.otherRunning);
     if(change&&state.active&&!state.persist)throw Error(messages.releaseTemporary);
     if(install&&!plan.cloud)hint+=(hint?"\n":"")+(desktop()?"更新后自动重启，未保存的输入会丢失。":"更新后自动重载。")+(plan.resume?"将恢复本机收信。":"");
     const both=install&&(plan.cloud||plan.serverUpgrade);
@@ -1293,13 +1527,34 @@ init().then(async()=>{
 })();
 
 // Keep only a timestamp and counts on the running bot's home screen. Never send results to a chat.
-let checkDecision="";
-function resetCheckDecision(){checkDecision=""}
-async function checkFingerprint(){
-  const raw=JSON.stringify([action,readProvider(),mediaDraft()]);
+let checkDecision="",initialInputs={},supplement;
+function resetCheckDecision(){checkDecision="";initialInputs={};supplement=null}
+async function checkFingerprint(fields=[action,readProvider(),mediaDraft()]){
+  const raw=JSON.stringify(fields);
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw)))).join(".");
 }
 async function reviewedSetup(){return checkDecision&&checkDecision===await checkFingerprint()}
+// Only after choosing a repair. Never cache credentials, media or model responses.
+async function prepareSupplement(current,data){
+  const previous=supplement;
+  supplement=null;
+  for(const r of current.rows){
+    if(r.mode!=="test")continue;
+    r.signature=await checkFingerprint([config.bot,action,r.key,data.credentials,r.model,
+      data.services?.[r.key],r.voice,data.extras?.workersAI]);
+    if(previous?.until>Date.now()&&previous.passed.includes(r.signature))r.reused=true;
+  }
+  if(current.rows.every(r=>r.mode!=="test"||r.reused)){
+    for(const r of current.rows)r.reused=false;
+  }
+}
+for(const el of [$("provider"),$("setupMedia")]){
+  el.addEventListener("input",()=>{
+    if(!checkDecision)return;
+    resetCheckDecision();
+    $("checkHint").textContent="配置已更改，请重新核对功能。首次接入前会再次提示自检。";
+  });
+}
 let showSetupChecks;
 ;(()=>{
   const dialog=$("checks"),rows=$("checkRows"),channels=$("checkChannels"),commands=$("checkCommands");
@@ -1308,12 +1563,12 @@ let showSetupChecks;
     audio:"一秒合成提示音",vision:"一张纯色方块图",pdf:"一页仅含一个英文单词的测试 PDF"};
   const passed={chat:"收到有效文字回复。",vision:"正确识别了图片颜色。",audio:"正确识别了提示音数量。口语评价仍需用英语录音体验。",
     pdf:"正确提取了样例单词。",image:"已返回可识别的图片格式。",speech:"MP3 已解码并转成语音气泡格式。"};
-  const modes={unsupported:"需修改",missing:"未配置",disabled:"已关闭",unknown:"需核对",test:"待实测",remote:"待云端验证",passed:"实测通过",failed:"实测失败",uncertain:"结果待确认"};
+  const modes={skipped:"已跳过",unsupported:"需修改",missing:"未配置",disabled:"已关闭",unknown:"需核对",test:"待实测",remote:"待云端验证",passed:"实测通过",failed:"实测失败",uncertain:"结果待确认"};
   const channelNames={pair:"等待配对",missing:"未接入",stopped:"已停收",retry:"正在重试",polling:"正在收信",online:"已连接",connecting:"连接中"};
   const missing={speech:"填写支持语音合成的朗读模型或独立服务。听懂录音和生成语音需要分别验证。",
     image:"填写支持图片生成的模型或独立服务。看图通过也需单独验证生图。",
     audio:"请连接独立听音服务。",pdf:"可配置 PDF 提取服务，或直接粘贴生词。"};
-  const faults={400:"请检查模型、请求格式和音色等选项。",413:"服务商不接受该大小的测试文件。",500:messages.probeServer,
+  const faults={speechEncoding:"已收到音频，但无法解码或转为语音气泡。请确认服务返回有效 MP3。",400:"请检查模型、请求格式和音色等选项。",413:"服务商不接受该大小的测试文件。",500:messages.probeServer,
     timeout:"等待超时，服务商可能已计费，没有自动重试。",network:messages.probeNetwork};
   let scope,epoch=0,report,working=false;
   const all=$("checkAll"),summary=$("checkSummary"),use=$("useChecks");
@@ -1324,16 +1579,21 @@ let showSetupChecks;
   }
   function release(){
     epoch++;
+    for(const audio of rows.querySelectorAll("audio")){audio.pause();audio.removeAttribute("src");audio.load()}
     if(report?.ticket)control("closeChecks",{ticket:report.ticket}).catch(()=>{});
     report=null;
   }
   function lock(value){
     working=value;
-    all.disabled=use.disabled=$("checkSettings").disabled=value;
+    all.disabled=use.disabled=$("onlyText").disabled=$("checkSettings").disabled=value;
     for(const b of rows.querySelectorAll("button"))b.disabled=value;
   }
   function configureFeature(key){
     const independent=report?.plan||report?.rows.find(r=>r.key===key)?.independent;
+    if(report?.first&&report.done&&key){
+      supplement={until:report.until,passed:report.rows.filter(r=>r.outcome==="passed").map(r=>r.signature)};
+      $("checkHint").textContent="补配后请重新检测。5 分钟内可复用本次未变更的通过项。";
+    }
     dialog.close();
     if(scope==="saved")return $("toggle").click();
     if(scope==="cloud"&&state.deployment?.linked){
@@ -1349,7 +1609,8 @@ let showSetupChecks;
       target.focus();target.scrollIntoView({block:"nearest"});return;
     }
     if(!box.open)$("prefs").click();
-    if(!box.open||$("configure").hidden||!key)return;
+    if(!box.open||$("configure").hidden)return;
+    if(!key)key="chat";
     if(independent&&key!=="chat"){
       $("independent").open=true;
       const row=$("serviceRows").querySelector('[data-kind="'+key+'"]');
@@ -1358,7 +1619,10 @@ let showSetupChecks;
     }else if(key!=="chat"&&!$("mediaOptions").hidden){
       $("mediaOptions").open=true;
       $(key+"Model").focus();
-    }else if(!$("provider").hidden)$("service").focus();
+    }else if(!$("provider").hidden){
+      if(!$("setupAPI").hidden)$("service").focus();
+      else $("setupPlan").querySelector("button:not([hidden])")?.focus();
+    }else if(key==="chat")$("switchModel").focus();
   }
   function describe(r){
     if(r.mode==="unsupported")return "内置 Workers AI 仅支持 "+(r.key==="speech"?"@cf/deepgram/aura-2-en":"@cf/black-forest-labs/flux-1-schnell")+"。";
@@ -1366,7 +1630,30 @@ let showSetupChecks;
     if(r.mode==="disabled")return "当前部署已关闭此功能。";
     if(r.mode==="unknown")return "云端有未公开的模型或服务配置，无法确认启用状态。请核对部署设置。";
     if(r.defaultModel)return ["Workers AI 默认模型",r.key==="speech"?"Aura 2":"FLUX.1 Schnell",r.model,r.voice].filter(Boolean).join(" · ");
-    return [report.candidates?.includes(r.key)?"尝试复用主模型":r.independent?"独立服务":"",r.host,r.model,r.voice].filter(Boolean).join(" · ");
+    return [report.candidates?.includes(r.key)||r.reusesMain?"尝试复用主模型":r.independent?"独立服务":"",r.host,r.model,r.voice].filter(Boolean).join(" · ");
+  }
+  function offerFix(r){
+    if(scope==="home"||report.linked||r.fix)return;
+    const fix=item("button",r.key==="chat"?"修改模型":"去配置");
+    fix.type="button";
+    fix.setAttribute("aria-label",fix.textContent+" · "+labels[r.key]);
+    fix.disabled=working;
+    fix.onclick=()=>configureFeature(r.key);
+    r.fix=fix;
+    r.row.append(fix);
+  }
+  function inputChoices(){
+    const list=$("permissionList");
+    list.replaceChildren();
+    for(const [key,label] of [["vision","看图"],["audio","听原声"]]){
+      const r=report.rows.find(row=>row.key===key);
+      if(r?.outcome!=="passed")continue;
+      const field=item("label",""),input=item("input",""),info=item("div",label);
+      input.type="checkbox";input.id="enable-"+key;
+      info.append(item("small",[r.host,r.model].filter(Boolean).join(" · ")));
+      field.append(input,info);list.append(field);
+    }
+    $("checkChoices").hidden=!list.childElementCount;
   }
   function feature(r){
     const row=item("div",""),info=item("div",""),tag=item("span",modes[r.mode]),result=item("small","");
@@ -1374,10 +1661,8 @@ let showSetupChecks;
     tag.dataset.mode=r.mode;
     info.append(item("strong",labels[r.key]),tag,item("small",describe(r)),result);
     row.append(info);rows.append(row);
-    if(["missing","unsupported"].includes(r.mode)&&!report.first&&scope!=="home"){
-      const fix=item("button","去配置");
-      fix.onclick=()=>configureFeature(r.key);row.append(fix);
-    }
+    r.row=row;r.result=result;
+    if(["missing","unsupported","disabled"].includes(r.mode))offerFix(r);
     if(r.mode!=="test")return;
     result.setAttribute("role","status");
     result.textContent="样例 · "+samples[r.key];
@@ -1385,17 +1670,25 @@ let showSetupChecks;
       tag.textContent=mode==="pending"?"检测中":modes[mode];
       tag.dataset.mode=mode;result.textContent=text;
       r.outcome=mode;
+      if(["failed","uncertain"].includes(mode))offerFix(r);
     };
   }
   async function runAll(){
     if(working||!report)return;
-    const view=epoch,tests=report.rows.filter(r=>r.mode==="test");
+    const view=epoch,tests=report.rows.filter(r=>r.mode==="test"&&!r.reused);
+    if(Date.now()>=report.until){
+      summary.textContent=messages.checkExpired;all.hidden=true;return;
+    }
     lock(true);
     all.textContent="检测中…";
     $("checkBody").scrollTop=0;
     try{
       for(const [index,r] of tests.entries()){
         if(view!==epoch||!dialog.open)return;
+        if(r.key!=="chat"&&report.rows.find(row=>row.key==="chat")?.outcome==="failed"&&report.first){
+          r.update("skipped","先修复文字聊天，再检测其他能力。");
+          continue;
+        }
         summary.textContent="正在检测 "+(index+1)+" / "+tests.length+" · "+labels[r.key]+"。关闭会停止后续请求，当前请求可能已计费。";
         r.update("pending","正在等待服务商返回结果…");
         const v=await control("probeFeature",{ticket:report.ticket,key:r.key,consent:true});
@@ -1404,25 +1697,46 @@ let showSetupChecks;
           (errors[v.status]||faults[v.status]||messages[v.issue]||faults[v.issue]||"响应格式无法使用，请核对服务接口和模型。"):
           v.mode==="uncertain"?"服务有响应，但未准确识别样例。请核对输入能力。":
           passed[r.key]+" "+[v.format,v.duration&&v.duration/1000+" 秒",v.ms+" ms"].filter(Boolean).join(" · "));
+        if(r.key==="speech"&&v.mode==="passed"){
+          const result=r.result;
+          if(v.sample){
+            const audio=item("audio","");audio.controls=true;audio.preload="metadata";
+            audio.setAttribute("aria-label","试听本次合成的 Good morning");
+            audio.src="data:audio/mpeg;base64,"+v.sample;
+            audio.onerror=()=>{if(audio.hasAttribute("src"))result.textContent+=" 当前设备无法播放样音。"};
+            result.after(audio,item("small","试听本次样音 · 不会再次调用模型或发给联系人。"));
+          }else result.textContent+=" 样音较大，未传回试听。";
+        }
       }
-      const count=tests.filter(r=>r.outcome==="passed").length;
+      const attempted=tests.filter(r=>r.outcome!=="skipped");
+      const count=attempted.filter(r=>r.outcome==="passed").length;
+      const reused=report.rows.filter(r=>r.reused).length;
       const bad=report.rows.filter(r=>r.key!=="chat"&&r.outcome!=="passed"&&r.mode!=="remote");
-      const chat=tests.find(r=>r.key==="chat");
-      summary.textContent=count+" / "+tests.length+" 项实测通过。"+(chat?.outcome!=="passed"?"请先核对聊天模型。":
+      const chat=report.rows.find(r=>r.key==="chat");
+      summary.textContent=(reused?"沿用 "+reused+" 项，另有 ":"")+count+" / "+attempted.length+" 项实测通过。"+(chat?.outcome!=="passed"?"请先核对聊天模型。":
         bad.length?"可为"+bad.map(r=>labels[r.key]).join("、")+"补配服务。":"");
-      if(scope==="live"&&report.runId){
+      if(scope==="live"&&report.runId&&report.running){
         const at=new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"});
-        const skipped=report.rows.length-tests.length;
-        lastLiveCheck={runId:report.runId,label:"上次实测 "+at+" · "+count+"/"+tests.length+" 通过"+(skipped?" · "+skipped+" 项未测":"")};
-        $("platformHint").textContent=platformSummary();
+        const skipped=report.rows.length-attempted.length;
+        lastLiveCheck={bot:config.bot,runId:report.runId,partial:count!==attempted.length,
+          label:"上次实测 "+at+" · "+count+"/"+attempted.length+" 通过"+(skipped?" · "+skipped+" 项未测":"")};
+        renderCheckDigest();
       }
       if(report.first){
-        report.done=true;
-        use.hidden=chat?.outcome!=="passed";
+        report.done=chat?.outcome==="passed";
+        use.hidden=!report.done;
+        $("onlyText").hidden=!report.done;
         use.textContent="采用通过项";
-        if(!use.hidden)summary.textContent+="采用后启用通过的朗读、生图和 PDF，保留指定的云端服务。看图和听音仍需手动开启。";
+        if(report.done){
+          inputChoices();
+          const outputs=report.rows.filter(r=>["speech","image","pdf"].includes(r.key)&&r.outcome==="passed");
+          if(outputs.length)summary.textContent+="采用后开启"+outputs.map(r=>labels[r.key]).join("、")+"。";
+
+          if(action==="cloudQR"&&$("initialAI").checked)summary.textContent+="保留 Workers AI，未配置 PDF 模型时由云端提取，需部署后验证。";
+        }else summary.textContent="文字聊天未通过，已停止后续检测。请核对模型或授权。";
       }else summary.textContent+="现有配置未改动。";
-      if(scope!=="home")$("checkSettings").textContent=bad.length?"补配模型":"修改配置";
+      if(scope!=="home")$("checkSettings").textContent=chat?.outcome!=="passed"?"修改模型":bad.length?"补配模型":"修改配置";
+      $("checkBody").scrollTop=0;
     }catch(e){
       if(view===epoch){
         for(const r of tests)if(r.outcome==="pending")r.update("uncertain","未能确认检测结果。");
@@ -1433,16 +1747,19 @@ let showSetupChecks;
     }
   }
   // Only an explicit first-run decision writes to the form. Live checks are read-only.
-  use.onclick=async()=>{
+  use.onclick=()=>adopt(false);
+  $("onlyText").onclick=()=>adopt(true);
+  async function adopt(textOnly){
     if(!report?.first||working)return;
     const view=epoch;
     lock(true);
     try{
-      if(report.form!==await checkFingerprint())throw Error(messages.checkExpired);
+      if(report.form!==await checkFingerprint()||Date.now()>=report.until)throw Error(messages.checkExpired);
       if(view!==epoch)return;
+      const apply=report.done&&!textOnly;
       for(const r of report.rows){
         if(r.key==="chat")continue;
-        if(report.done&&(r.outcome==="passed"||r.mode==="remote"&&!report.candidates.includes(r.key))){
+        if(apply&&(r.outcome==="passed"||r.mode==="remote"&&!report.candidates.includes(r.key))){
           if(report.candidates.includes(r.key))$(r.key+"Model").value=r.model;
           continue;
         }
@@ -1453,36 +1770,53 @@ let showSetupChecks;
           else input.value="";
         }
       }
-      if(!report.done||report.rows.find(r=>r.key==="speech").outcome!=="passed"&&!$("speechModel").value)$("voice").value="";
-      if(!report.done)$("initialAI").checked=false;
+      if(!apply||report.rows.find(r=>r.key==="speech").outcome!=="passed"&&!$("speechModel").value)$("voice").value="";
+      if(!apply)$("initialAI").checked=false;
       const fingerprint=await checkFingerprint();
       if(view!==epoch)return;
       checkDecision=fingerprint;
-      $("checkHint").textContent=report.done?"已将通过的项目填回表单。请核对后继续接入。":"仅接入文字聊天，其他功能可在运行设置中配置。";
+      initialInputs={initialVision:!!(apply&&$("enable-vision")?.checked),
+        initialAudio:!!(apply&&$("enable-audio")?.checked)};
+      const enabled=apply?report.rows.filter(r=>r.key!=="chat"&&r.outcome==="passed"&&
+        (r.key==="vision"?initialInputs.initialVision:r.key==="audio"?initialInputs.initialAudio:true)):[];
+      const cloud=apply&&action==="cloudQR"&&$("initialAI").checked;
+      $("checkHint").textContent=(enabled.length?"将开启"+enabled.map(r=>labels[r.key]).join("、")+"。":
+        cloud?"已选择文字聊天。":"仅开启文字聊天。")+(cloud?"保留 Workers AI，部署后验证。":"")+"请核对后继续接入。";
       dialog.close();
       $("bind").focus();
     }catch(e){summary.textContent=e.message}
     finally{if(view===epoch)lock(false)}
-  };
+  }
   function draw(){
     const cloud=report.cloud;
     $("checkIntro").textContent=cloud?"Cloudflare · "+report.target+(report.linked?"。已重新核对生产版本和资源绑定，以下为云端配置。请在私聊验证实际收发。":"。已核对安装标记与凭据名称。以下为本机保存的部署设置，无法读取云端密钥或确认收发。"):
       (report.remote?"自有服务器":action==="cloudQR"&&scope==="draft"?"部署前 · 在本机测试":"本机")+
       (scope==="home"?" · 仅检测首页试聊模型。":scope==="draft"?" · 当前表单，尚未应用。":" · 当前运行配置。")+" 样例不含个人文件或私聊，不向微信或 QQ 发消息。";
-    const total=report.rows.filter(r=>r.mode==="test").length;
+    const total=report.rows.filter(r=>r.mode==="test"&&!r.reused).length;
+    const reused=report.rows.filter(r=>r.reused).length;
     all.hidden=!total;
     use.hidden=!report.first;
     use.textContent="仅用文字";
     $("checkSettings").textContent=report.linked?"机器人设置":scope==="home"?(connected?"返回试聊":"修改模型"):"修改配置";
-    if(total)summary.textContent="点击「一键检测」即同意向上方服务发送 "+total+" 个样例，可能计费或消耗套餐额度。"+(report.first?"仅用文字会关闭可选媒体服务。":"");
-    for(const r of report.rows)feature(r);
+    if(scope==="live"&&!$("checkDigest").hidden)$("checkIntro").textContent+=" "+$("checkDigest").textContent+"。";
+    if(total)summary.textContent=(reused?"复用 "+reused+" 项通过结果。":"")+"点击「一键检测」即同意向上方服务发送 "+total+" 个样例，可能计费或消耗套餐额度。"+(report.first?"仅用文字会关闭可选媒体服务。":"");
+    for(const r of report.rows){
+      feature(r);
+      if(r.reused)r.update("passed","沿用本次配置的通过结果，不再发送样例。");
+    }
     channels.append(item("h3","聊天通道与功能开关"));
     if(cloud)channels.append(item("small","微信已配置 · QQ "+(report.qq?"已配置":"未配置")+" · 私人网页"+(report.web?"已设置":"未设置")+"。在日常管理中核对当前开关。"));
-    else if(!report.channels.length)channels.append(item("small","尚未接入平台。首次绑定后，原声听音、看图、记忆和问候默认关闭，可在日常管理开启。"));
+    else if(!report.channels.length)channels.append(item("small","尚未接入平台。首次接入可选择开启通过检测的看图和听原声。记忆与问候默认关闭。"));
     else for(const c of report.channels){
       const row=item("div",""),info=item("div","");row.className="checkRow";
       info.append(item("strong",c.name),item("span",channelNames[c.mode]));
       if("audio" in c){
+        const policy={manual:"按要求朗读",replies:"语音消息可触发朗读",auto:"可主动朗读"};
+        info.append(item("small","发语音 · "+(c.note?"优先 QQ 气泡":"MP3 文件")+" · "+(policy[c.speech]||policy.manual)));
+        if(c.lastSpeech){
+          const stage={disabled:"请在运行设置配置语音合成",synthesis:"合成失败，请检测朗读模型和音色",encode:"转码失败，可改用 MP3",upload:"音频上传失败，请检查平台连接",uploaded:"上传成功，待确认发送",rejected:"平台拒收，请检查绑定和回复窗口",unconfirmed:"发送未确认，请先查看手机",submitted:"已提交平台，请在手机确认",bubble:"已提交微信气泡，手机可能不显示","fallback-encode":"气泡转码失败，已提交 MP3","fallback-upload":"气泡上传失败，已提交 MP3","fallback-rejected":"气泡被拒，已提交 MP3"};
+          info.append(item("small","最近一次 · "+new Date(c.lastSpeech.at).toLocaleTimeString()+" · "+stage[c.lastSpeech.stage]));
+        }
         const flags={audio:"听原声",vision:"看图",memory:"记忆",learning:"自动学习",stickers:"表情",morning:"早安",evening:"晚安"};
         for(const value of [true,false]){
           const entries=Object.keys(flags).filter(k=>c[k]===value).map(k=>flags[k]);
@@ -1501,7 +1835,8 @@ let showSetupChecks;
     release();
     const view=epoch;
     rows.replaceChildren();channels.replaceChildren();commands.replaceChildren();
-    all.hidden=use.hidden=true;all.textContent="一键检测";summary.textContent="";
+    $("checkChoices").hidden=true;$("permissionList").replaceChildren();
+    all.hidden=use.hidden=$("onlyText").hidden=true;all.textContent="一键检测";summary.textContent="";
     $("checkSettings").textContent="修改配置";
     $("checkBody").scrollTop=0;
     $("checkIntro").textContent=scope==="cloud"?"正在核对 Cloudflare 部署…":"正在检查当前配置…";
@@ -1540,7 +1875,16 @@ let showSetupChecks;
         Object.assign(data,mediaDraft(),{cloud:action==="cloudQR",tryMain:!state.active});
       }
       const form=scope==="draft"&&data.tryMain?await checkFingerprint():null;
+      const until=Date.now()+300000;
       const current=await control("diagnose",data);
+      current.until=until;
+      if(view===epoch&&current.first){
+        const prior=supplement;
+        await prepareSupplement(current,data);
+        if(current.rows.some(r=>r.reused)){
+          current.until=prior.until;
+        }
+      }
       current.form=form;
       if(view!==epoch){
         if(current.ticket)control("closeChecks",{ticket:current.ticket}).catch(()=>{});
@@ -1553,14 +1897,122 @@ let showSetupChecks;
   }
   function open(mode){
     scope=mode;
+    if(mode==="draft"&&!state.active){
+      checkDecision="";initialInputs={};
+      $("checkHint").textContent="请在自检中确认接入的功能，也可仅用文字。";
+    }
     dialog.showModal();
     refreshChecks();
   }
   $("openChecks").onclick=()=>open(state.cloud?"cloud":state.active?"live":state.saved?"saved":"home");
   showSetupChecks=()=>open(action==="cloudUpdate"?"cloud":"draft");
   $("setupChecks").onclick=showSetupChecks;
-  $("checkSettings").onclick=()=>configureFeature(report?.rows.find(r=>["missing","unsupported"].includes(r.mode)||["failed","uncertain"].includes(r.outcome))?.key);
+  $("checkSettings").onclick=()=>configureFeature(report?.rows.find(r=>["missing","unsupported","disabled"].includes(r.mode)||["failed","uncertain"].includes(r.outcome))?.key);
   all.onclick=runAll;
   $("checkClose").onclick=()=>dialog.close();
-  dialog.onclose=()=>{release();lock(false);rows.replaceChildren();channels.replaceChildren();commands.replaceChildren()};
+  dialog.onclose=()=>{release();lock(false);rows.replaceChildren();channels.replaceChildren();commands.replaceChildren();$("permissionList").replaceChildren();$("checkChoices").hidden=true};
 })();
+
+function openLife(bot,action){
+  const title=managementName(bot.id,bot.label);
+  const area=$("lifePanel");
+  const cloud=!!bot.cloud,legacy=!!state.deployment?.legacy,linked=!!state.deployment?.linked;
+  const host=cloud?"Cloudflare":config.remote?"自建服务器":"本机服务器";
+  function el(tag,text,css){
+    const e=document.createElement(tag);
+    if(text)e.textContent=text;
+    if(css)e.className=css;
+    return e;
+  }
+  const request={from:bot.id,to:bot.id,action};
+  const back=()=>openLife(bot);
+  const target=el("div",null,"lifeTarget");
+  target.append(el("strong",title),el("small",host+(cloud?" · "+bot.cloud:bot.saved?" · 常驻保存":" · 临时运行")));
+  const details=el("section");
+  area.replaceChildren(target,details);
+  function button(label,fn,style="quiet"){
+    const b=el("button",label,style);
+    b.type="button";b.onclick=fn;details.append(b);
+    return b;
+  }
+  const remove=cloud?"仅移除管理记录":"从管理列表移除";
+  const destroy=cloud?"删除云端机器人":bot.saved?"删除机器人和数据":"结束临时机器人";
+  const toggle=cloud?"核对云端启停状态":bot.running?"停止收信":"恢复收信";
+  const scope=cloud?"此设备上的部署记录和设备登录凭据将被清除。云端继续保持原状态，日后可重新查找部署。":
+    "停止收信，保留绑定、密钥和全部数据。可以在机器人管理中恢复。";
+  const loss=cloud?"删除该 Worker 及其绑定配置。专属数据可能永久丢失。有域名、路由或共享引用时阻止删除。":
+    (bot.saved?"清除此实例的模型凭据、设备授权、微信与 QQ 绑定、设置、聊天、附件、记忆、词库、任务及全部数据空间。":
+      "清空这次运行的连接、设置和聊天数据。退出后无法恢复。")+(config.remote?"服务器程序和 SSH 登录保留。":"客户端保留。");
+  const pause="收信和定时任务一起暂停，保留绑定与数据。进行中的消息可能仍会完成。";
+  if(!action){
+    show("lifePanel","停用与删除",()=>botPicker());
+    function option(key,label,info){
+      const b=button(label,()=>openLife(bot,key),key==="destroy"?"lifeWarn":"quiet");
+      b.dataset.action=key;b.append(el("small",info));
+    }
+    if(!legacy)option("toggle",toggle,cloud?"先核对部署，确认后再暂停或恢复收信和定时任务。":bot.running?pause:"使用原有绑定启动。恢复时可能收到到期提醒。");
+    if(cloud||bot.saved)option("remove",remove,scope);
+    if(!cloud||!linked)option("destroy",destroy,loss);
+    else details.append(el("small",legacy?"原个人 Worker 受保护。这里仅允许移除管理记录。":"重新关联的部署受保护。删除云端需要原安装记录。"));
+    details.append(el("small","如需保留副本，请先在「备份与恢复」中下载加密备份。平台凭据需重新配置，附件按备份时的选择保留。"));
+    return;
+  }
+  show("lifePanel","核对操作范围",back);
+  const note=el("small","正在核对所选机器人…");
+  details.append(note);
+  const current=()=>box.open&&area.contains(details)&&!area.hidden;
+  const retry=e=>{
+    if(!current())return;
+    note.textContent=e.message;details.replaceChildren(note);
+    button("重新核对",()=>openLife(bot,action));
+    button("返回选择",back);
+  };
+  api("bots",{op:"previewLife",...request}).then(v=>{
+    if(!current())return;
+    const deleting=action==="destroy";
+    if(v.label!==bot.label){retry(Error(messages.lifeChanged));return}
+    const label=deleting?destroy:action==="remove"?remove:v.stopped?"恢复收信":"停止收信";
+    $("routeTitle").textContent=label;
+    if(v.host)target.append(el("small","管理主机 · "+v.host));
+    const channels=v.wx===null?"离线移除 · 不连接云端":[v.wx?"微信":"",v.qq?"QQ":""].filter(Boolean).join(" 和 ");
+    target.append(el("small",[cloud?"账号尾号 "+(v.account||"未核对"):"实例尾号 "+v.target,channels].join(" · ")));
+    note.textContent=deleting?loss:action==="remove"?scope:v.stopped?"恢复两端已配置的收信与定时任务。":pause;
+    if(cloud&&action==="toggle")details.append(el("small","将创建并切换到仅变更启停标记的云端版本。"));
+    if(deleting){
+      if(v.hasLogin)details.append(el("small","将一并清除此机器人保存的 ChatGPT 登录信息。"));
+      details.append(el("small","不会删除微信或 QQ 客户端的消息、平台账号或已下载的备份，也不会向其他人发送通知。"));
+      details.append(el("strong","无法撤销。请先确认备份已妥善保存。","lifeWarn"));
+    }
+    const consent=el("label",null,"check"),accept=el("input");accept.type="checkbox";
+    consent.append(accept,el("span","我已核对机器人和影响范围"+(deleting?"，确认永久删除":"")));
+    details.append(consent);
+    const field=el("input");
+    if(deleting){
+      field.type="text";field.autocomplete="off";field.maxLength=80;
+      const prompt=el("label","输入「"+v.confirm+"」以确认");
+      prompt.append(field);details.append(prompt);
+    }
+    const submit=button("确认"+label,async()=>{
+      if(working||submit.disabled||!current())return;
+      working=true;clearTimeout(watch);
+      const controls=[...area.querySelectorAll("input,button"),$("close"),$("back")];
+      for(const b of controls)b.disabled=true;
+      submit.textContent="正在处理…";
+      try{
+        const result=await api("bots",{op:"confirmLife",...request,ticket:v.ticket,accept:accept.checked,confirm:field.value.trim()});
+        const message=action==="remove"?(cloud?"已移除管理记录。云端未更改。":"已停止收信并移除。可在机器人管理中恢复。"):
+          deleting?"已清理所选机器人。":result.stopped?"已停用，绑定和数据仍保留。":"已恢复收信和定时任务。";
+        if(result.admin){
+          lockSpace();sessionStorage.admin=result.admin;sessionStorage.lifeNotice=message;
+          location.reload();return;
+        }
+        await refresh();
+        details.replaceChildren(el("strong",message));button("完成",()=>box.close(),"primary");
+      }catch(e){retry(e)}
+      finally{for(const b of controls)b.disabled=false;working=false}
+    },(deleting?"lifeWarn":"primary")+" lifeConfirm");
+    const validate=()=>submit.disabled=!accept.checked||(deleting&&field.value.trim()!==v.confirm);
+    accept.onchange=field.oninput=validate;validate();
+    details.append(el("small","本次确认在 2 分钟内有效。"));
+  }).catch(retry);
+}

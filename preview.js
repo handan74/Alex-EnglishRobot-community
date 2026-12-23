@@ -95,15 +95,13 @@ async function preferences(root,values){
   return selected;
 }
 
-import {ChatGPT} from "./chatgpt.js";
-import {Runtime} from "./console.js";
+import {robotSpaces} from "./bots.js";
 import {privatePage,desktopAccess} from "./private.js";
 
 export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{port=0,remote=false,resume=false,channel,terminal,tunnelPort,sshOptions,switchVersion,code=root}={}){
   const tunnel=remote?null:localTunnel(sshOptions);
-  const plans=new ChatGPT(root),runtime=new Runtime(root,plans,remote,code);
-  let continuation,offered,checking,preparing=false,retired=false;
-  const selected=data=>data?.kind==="chatgpt"?plans.bind(plans.select(data)):provider(data,true);
+  const spaces=robotSpaces(root,remote,code);
+  let continuation,offered,checking,preparing=false,retired=false,maintaining=false;
   let ticket,expires,admin,pairedChannel;
   const issue=target=>{
     pairedChannel=target;
@@ -126,6 +124,7 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
     .replaceAll("@@portrait@@",portrait).replaceAll("@@nonce@@",nonce);
   const sessions=new Map(), ttl=30*60000;
   function discard(id){
+    const {runtime}=spaces.current;
     if(runtime.checks.snapshot?.trial===id)runtime.checks.clear();
     clearTimeout(sessions.get(id)?.timer);
     sessions.delete(id);
@@ -137,12 +136,15 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
   }
   let origin;
   const server=createServer(async(req,res)=>{
+    const space=spaces.current,{plans,runtime}=space;
+    const selected=data=>data?.kind==="chatgpt"?plans.bind(plans.select(data)):provider(data,true);
     res.setHeader("Cache-Control","no-store");
     res.setHeader("X-Content-Type-Options","nosniff");
     res.setHeader("Referrer-Policy","no-referrer");
-    res.setHeader("Content-Security-Policy","default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; img-src data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader("Content-Security-Policy","default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; img-src data:; media-src data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     const out=(status,body)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(body))};
     if(retired||"http://"+req.headers.host!==origin)return out(403,{});
+    if(maintaining)return out(409,{reason:"updateBusy"});
     if(req.method==="GET"&&req.url.startsWith("/auth/callback?")){
       const ok=await plans.callback(new URL(req.url,origin).searchParams).catch(()=>false);
       res.writeHead(303,{Location:ok?"/auth/done":"/auth/failed"});res.end();return;
@@ -159,9 +161,18 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
     if(["/profile","/profile/edit","/history"].includes(req.url)||req.url.startsWith("/api/")){
       if(req.method==="POST"&&req.headers.origin!==origin)return out(403,{});
       try{
-        if(await runtime.exclusive(()=>privatePage(req,res,runtime.chat,authorized&&req.headers["x-admin"]===admin,runtime.settingsConnection())))return;
+        const valid=()=>!retired&&!maintaining&&space===spaces.current&&authorized&&req.headers["x-admin"]===admin;
+        const chat=runtime.chat,link=runtime.settingsConnection();
+        if(await privatePage(req,res,chat,valid(),link,(task,readOnly)=>{
+          const run=()=>{
+            if(!valid()||req.aborted||res.destroyed)return false;
+            if(link?link!==runtime.settingsConnection():chat!==runtime.chat)return false;
+            return task();
+          };
+          return link&&readOnly?run():runtime.exclusive(run);
+        }))return;
         return out(403,{});
-      }catch{return out(400,{})}
+      }catch{if(!res.destroyed&&!res.headersSent)return out(503,{});res.destroy();return}
     }
     const paired=req.url==="/paired-update"&&remote&&!!switchVersion&&req.headers.origin===undefined&&req.headers["x-alex-tunnel"]==="1";
     const viaTunnel=remote&&req.url==="/terminal-pair"&&req.headers.origin===undefined&&req.headers["x-alex-tunnel"]==="1";
@@ -174,10 +185,13 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
       req.setEncoding("utf8");
       for await(const chunk of req){body+=chunk;if(body.length>(req.url==="/control"?24576:4096))return out(413,{})}
       const data=JSON.parse(body);
+      if(maintaining)return out(409,{reason:"updateBusy"});
+      if(space!==spaces.current)return out(403,{reason:"admin"});
       if(viaTunnel)return out(200,pairing.receive(data));
       if(req.url==="/authorize"){
         if(!ticket||data.ticket!==ticket||Date.now()>=expires)return out(403,{});
         ticket=null;
+        spaces.invalidate();
         runtime.settingsSession=runtime.approval=null;
         admin=randomBytes(32).toString("hex");
         pairing.clear();
@@ -188,7 +202,39 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
         if(runtime.values&&!runtime.persist)return out(409,{reason:"releaseTemporary"});
         if((await runtime.status()).cloud)return out(409,{reason:"serverMismatch"});
         if(data.op==="install")data.consent=true;
-      }else if(!authorized)return out(403,{reason:"admin"});
+      }else if(!authorized||req.headers["x-admin"]!==admin)return out(403,{reason:"admin"});
+      if(req.url==="/bots"){
+        if(data.op==="list")return out(200,{current:space.id,bots:spaces.list()});
+        if(preparing||runtime.cloud.tools.busy||runtime.job)return out(409,{reason:"updateBusy"});
+        if(["previewLife","confirmLife"].includes(data.op)){
+          maintaining=true;
+          try{
+            return await runtime.exclusive(async()=>{
+              const valid=()=>!retired&&!preparing&&space===spaces.current&&req.headers["x-admin"]===admin;
+              const result=await spaces.manage(data,valid);
+              if(result.reset){
+                for(const id of sessions.keys())discard(id);
+                ticket=null;
+                admin=randomBytes(32).toString("hex");
+                return out(200,{admin});
+              }
+              return out(200,result);
+            });
+          }finally{maintaining=false}
+        }
+        return await runtime.exclusive(()=>{
+          if(space!==spaces.current||req.headers["x-admin"]!==admin)return out(403,{reason:"admin"});
+          if(preparing||runtime.cloud.tools.busy||runtime.job)return out(409,{reason:"updateBusy"});
+          if(data.op==="rename"){
+            spaces.rename(data);
+            return out(200,{current:space.id,bots:spaces.list()});
+          }
+          spaces.select(data);
+          for(const id of sessions.keys())discard(id);
+          admin=randomBytes(32).toString("hex");
+          return out(200,{admin});
+        });
+      }
       if(req.url==="/server-update"&&!remote){
         if(data.op==="disconnect"){pair.clear();tunnel.stop();return out(200,{})}
         return out(200,await pair.execute(data));
@@ -211,6 +257,7 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
         preparing=true;
         try{
           if(data.op!=="install"||!offered||data.confirm!==offered.info.version||data.consent!==true)return out(400,{reason:"releaseInvalid"});
+          if(spaces.background)return out(409,{reason:"otherRunning"});
           if(runtime.values&&!runtime.persist)return out(400,{reason:"releaseTemporary"});
           if(runtime.cloud.tools.busy||runtime.job)return out(409,{reason:"updateBusy"});
           const next=await stage(root,offered,AbortSignal.timeout(90000));
@@ -257,17 +304,26 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
         catch(e){return out(400,{reason:e.reason||"settingsUnavailable"})}
       }
       if(req.url==="/control"){
-        try{return out(200,await runtime.execute(data,provider,settings,()=>sessions.get(data.id)?.model))}
+        try{
+          const result=await runtime.execute(data,provider,settings,()=>sessions.get(data.id)?.model);
+          if(data.op==="status"){
+            result.background=spaces.background;
+            if(result.cloud||result.saved)spaces.remember(space);
+          }
+          if(data.op==="cloudLink"||data.op==="cloudDeploy"||result?.active&&result.persist)spaces.remember(space);
+          return out(200,result);
+        }
         catch(e){if(e.reason)return out(400,{reason:e.reason});throw e}
       }
       if(req.url==="/init"){
         let saved,locked=false;
-        try{saved=await preferences(root)}catch{locked=true}
+        try{saved=await preferences(space.dir)}catch{locked=true}
         const plan=continuation;continuation=null;
-        return out(200,{plan,styles,levels,saved,locked,remote,channel,version,releaseNotes,canReturn:remote&&pair.active()&&!!pairedChannel,pairedServer:!remote&&pair.active(),sourceUpdates:!!switchVersion});
+        const bots=spaces.list();
+        return out(200,{bot:space.id,botLabel:bots.find(b=>b.id===space.id)?.label,multiple:bots.length>1,plan,styles,levels,saved,locked,remote,channel,version,releaseNotes,canReturn:remote&&pair.active()&&!!pairedChannel,pairedServer:!remote&&pair.active(),sourceUpdates:!!switchVersion});
       }
       if(req.url==="/save"){
-        try{return out(200,await preferences(root,settings(choice)))}catch{return out(409,{})}
+        try{return out(200,await preferences(space.dir,settings(choice)))}catch{return out(409,{})}
       }
       if(typeof id!=="string"||!/^[a-f0-9-]{36}$/.test(id))return out(400,{});
       if(req.url==="/reset"){discard(id);return out(200,{})}
@@ -339,22 +395,22 @@ export async function start(root=fileURLToPath(new URL(".",import.meta.url)),{po
     fail(error);
   }).listen(port,"127.0.0.1",done));
   origin="http://127.0.0.1:"+server.address().port;
-  if(resume){
-    try{await runtime.execute({op:"resume"})}
+  if(resume&&spaces.current.runtime.saved()){
+    try{await spaces.current.runtime.resume(true)}
     catch(e){server.close();throw e}
   }
   server.on("close",()=>{
     tunnel?.stop();
     if(retired)return;
-    runtime.exclusive(async()=>{await runtime.close();await plans.close()});
+    spaces.close();
   });
   async function retire(){
     retired=true;
     server.close();
     tunnel?.stop();
-    await runtime.exclusive(async()=>{await runtime.close();await plans.close()});
+    await spaces.close();
   }
-  return {server,origin,authorize,runtime,confirm:pairing.confirm,retire,version,hasPair:pair.active,continueUpdate:plan=>{continuation=plan},detach:()=>{pair.clear();tunnel?.stop()}};
+  return {server,origin,authorize,get runtime(){return spaces.current.runtime},confirm:pairing.confirm,retire,version,hasPair:pair.active,continueUpdate:plan=>{continuation=plan},detach:()=>{pair.clear();tunnel?.stop()}};
 }
 // Keep the original data root and listening port across signed code switches.
 export async function managed(root,options){
@@ -416,7 +472,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
   if(!Number.isInteger(port)||port<0||port>65535)throw Error("Invalid port");
   const remote=args.includes("--server");
   const terminal=remote&&process.stdin.isTTY?channel=>{
-    console.log("Alex · "+(channel==="update"?"Software update":channel==="qq"?"QQ":"WeChat")+" | Enter the 6 digits from your own Alex wizard to grant admin access (2 min). Ignore unknown requests.");
+    console.log("Alex · "+(channel==="update"?"Software update":channel==="manage"?"Robot management":channel==="qq"?"QQ":"WeChat")+" | Enter the 6 digits from your own Alex wizard to grant admin access (2 min). Ignore unknown requests.");
   }:undefined;
   let input,stopping=false;
   const takeTerminal=process.stdin.isTTY?()=>{
@@ -450,12 +506,11 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
     child.on("error",()=>console.log("Open the local address above in a browser."));
   }
   const stop=async()=>{
-    const {server,runtime}=live();
+    const service=live();
     stopping=true;
     process.stdin.pause();
-    server.close();
-    server.closeAllConnections();
-    await runtime.exclusive(async()=>{await runtime.close();await runtime.plans.close()});
+    service.server.closeAllConnections();
+    await service.retire();
     process.exit(0);
   };
   process.once("SIGINT",stop);

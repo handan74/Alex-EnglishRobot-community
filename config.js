@@ -10,6 +10,8 @@ export const options = {
   think: false,
   speaking: false,
   workersAI: false,
+  initialAudio: false,
+  initialVision: false,
   audioModel: "",
   pdfModel: "",
   visionModel: "",
@@ -48,6 +50,8 @@ export function makeConfig(input={}) {
       ALEX_EDITION:"community", ALEX_CHAT_MODE:"natural", ALEX_NAME:s.nickname, ALEX_STYLE:s.style, ALEX_LEVEL:s.level,
       PROFILE_ORIGIN:s.profileOrigin, ALEX_MEMORY:s.shared?"shared":"separate",
       ALEX_COMPANION:flag(s.companion), ALEX_COMPANION_AI:flag(s.think), ALEX_SPEAKING:flag(s.speaking),
+      ...(s.initialAudio?{ALEX_INITIAL_AUDIO:"on"}:{}),
+      ...(s.initialVision?{ALEX_INITIAL_VISION:"on"}:{}),
       PDF_MODEL:s.pdfModel,AUDIO_MODEL:s.audioModel, VISION_MODEL:s.visionModel, IMAGE_MODEL:s.imageModel,
       TTS_MODEL:s.speechModel,TTS_VOICE:s.voice,TIME:"21:00"
     },

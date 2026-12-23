@@ -39,7 +39,7 @@ export function localTunnel({takeTerminal,launch=spawn,available=freePort,probe=
     const {op,id,channel}=data;
     if(op==="start"){
       const args=sshArgs(data,!!takeTerminal);
-      if(!args||!["qq","wechat","update"].includes(channel))return {reason:"sshInput"};
+      if(!args||!["qq","wechat","update","manage"].includes(channel))return {reason:"sshInput"};
       if(current&&!current.exited)return {reason:"sshBusy"};
       stop();
       if(!await available()||current)return {reason:"sshBusy"};

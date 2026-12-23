@@ -44,11 +44,11 @@ export function diagnostics(bindings){
     independent:["audio","vision","speech","image","pdf"].filter(k=>names.includes("SERVICE_"+k.toUpperCase()))};
 }
 
-function fingerprintOf(item){
+export function fingerprintOf(item){
   return hash(item.resources.bindings.map(b=>[b.name,b.type,b.namespace_id,b.text,b.json,b.class_name,b.script_name]).sort(([a],[b])=>a.localeCompare(b)));
 }
 
-async function inspect(run,account,name){
+export async function inspect(run,account,name){
   if(!script.test(name)||!/^[a-f0-9]{32}$/.test(account))fail();
   const request=requestFor(run,account,name);
   const {versions}=await request("deployments","status");
@@ -74,7 +74,7 @@ async function inspect(run,account,name){
   const blocked=rank(current)>rank(version)||!!current&&!current.includes("-rc.")&&version.includes("-rc.");
   const ref={linked:true,name,account,identity:hash([markers[0],chat.namespace_id])};
   const fingerprint=fingerprintOf(item);
-  return {ref,fingerprint,request,account,report:diagnostics(bindings),live:{target:name,revision,current,build:version,blocked}};
+  return {ref,fingerprint,request,account,bindings,marker:markers[0],report:diagnostics(bindings),live:{target:name,revision,current,build:version,blocked}};
 }
 
 export function discovery(run,accounts,special){
