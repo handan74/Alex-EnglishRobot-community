@@ -6,7 +6,7 @@ A self-hosted, unofficial WeChat and QQ companion for one owner. Alex understand
 
 Text chat starts on your selected channel. During setup, opt into photo and raw audio processing separately after each sample passes. The same choices apply to WeChat and QQ. Later checks leave your settings unchanged. Platform transcripts can be processed as text. Chat, polling and storage may cost money. History, learning, scheduled greetings, raw audio, photo analysis, generated media and public web access are opt-in. On Workers, built-in pictures are available on explicit request. Delivery metadata and pending responses are needed for retries.
 
-Windows x64 users can download the self-contained EXE from [Releases](../../releases). Preview builds have no Windows publisher certificate. The updater verifies signed releases from GitHub, with Cloudflare as a fallback.
+Windows x64 users can download the self-contained EXE from [Releases](../../releases). The native WinUI 3 client includes its runtimes. Verify the SHA-256 on the release page before launching. The EXE has no Windows publisher certificate. The updater verifies signed releases from GitHub, with Cloudflare as a fallback.
 
 ## Connect your own Alex
 
@@ -34,7 +34,7 @@ Edit `.alex-local/settings.json` using [the example](settings.example.json). No 
 
 Daily prompts use Beijing time. Manage schedules, photo and audio input, stickers and QQ voice format in the private settings page. Check model capabilities on the home screen or during setup. Only the explicit test button sends samples. Enable a web page only at a dedicated HTTPS origin you control. Use `/setting` for a single-use link. Keep links, codes, credentials and backups private. QQ requires manual app credentials and owner pairing. Only enable sharing if authorized to use the data on both channels and the web. Revoking access does not erase data already stored. Consider provider retention when deleting local records.
 
-This candidate has only been rehearsed locally. Real platform delivery is unverified. See the [Chinese guide](GUIDE.md), [privacy notes](PRIVACY.md), [security policy](SECURITY.md), [MIT license](LICENSE) and [dependency inventory](THIRD_PARTY.md).
+Version 1.0.0 passed local simulations. Real platform delivery is unverified. See the [Chinese guide](GUIDE.md), [privacy notes](PRIVACY.md), [security policy](SECURITY.md), [MIT license](LICENSE) and [dependency inventory](THIRD_PARTY.md).
 
 The Weixin and QQ icons belong to Tencent and are excluded from the project’s MIT license. See [third-party notices](THIRD_PARTY.md) for the sources.
 

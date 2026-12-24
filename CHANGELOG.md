@@ -1,8 +1,35 @@
-# Candidate changelog
+# Alex changelog
 
-## Unreleased
+## 1.0.0 · 2026-12-24
 
-- Open Daily management on a dashboard with model usage, charges and connection status. Keep the sidebar when browsing memory, profile and backups. Preserve unsaved profile edits between views and coalesce concurrent reads. The Windows build still uses WebView2, with browser shortcuts and default menus disabled.
+First stable release. The Windows x64 client uses native WinUI 3 controls with embedded runtimes. Setup and daily management share one application. Choose a light, dark or system appearance, six accent palettes or a custom color.
+
+- Switch robots from the name in the sidebar. Review the active model, connection status, costs and usage charts.
+- Scroll through combined WeChat and QQ history, filter by date or channel and manage shared memory.
+- Run diagnostics, configure individual capabilities and verify a device in private chat.
+- Export or restore encrypted backups with local password validation, verification and save feedback.
+- Desktop, Worker and self-hosted packages share version 1.0.0. Updates check signatures before installation.
+
+## Development history before 1.0.0
+
+- RC.40 lowers the encrypted-backup password minimum to six characters across the client and robot validation. Robot switching now uses an in-place Flyout under the name, with deployment labels and quick sign-in/setup actions. Sidebar, pane, and content transitions use lightweight non-blocking easing animations.
+
+- RC.39 adds right-aligned memory and archive switches. Keep confirmation for sensitive changes and restore the previous state on cancellation.
+- Select the robot name or the compact sidebar icon to switch bots. Remove the redundant lower sidebar shortcut. The first-run guide distinguishes new installations, saved robots, temporary sign-in and trusted devices.
+- Validate backup passwords and verification codes before submission. Show save progress and the destination path, allow a second location choice, and offer the Downloads folder if the picker cannot open. Add an encrypted file round trip to the Windows checks.
+
+- RC.38 shows six capability cards with actionable diagnostics. Review the latest seven days of aggregate service results on an authorized cloud instance, inspect channel preferences, and distinguish prior activity from a live sample test.
+- Configure one media route at a time, then recheck it. Existing linked Workers keep their protected settings and show deployment-specific guidance. First-run checks stop after a failed chat sample. Unchanged successful samples can be reused for five minutes during repair.
+
+- RC.37 loads older chat messages as you scroll up. Reading a search result in context also loads newer messages as you scroll down. The list keeps the visible message in position and merges duplicate date headings.
+- Collapse the sidebar to icons and restore the previous layout on launch. Show progress during setup, diagnostics, updates and data operations. Remove the example workspace from the app.
+- Use the current bot's runtime model on a computer or paired server when usage reports omit it. Cloudflare users can check their Worker version from the dashboard and confirm an upgrade separately.
+
+- The RC.36 local Windows build uses WinUI 3 for setup and daily management. Add model checks, trial conversations, private device approval, QR pairing, bot management and local, SSH and Cloudflare deployment flows. The client reuses the RC.35 runtime and its existing data directory.
+- Restore the conversation timeline with chat bubbles, platform labels, date groups, calendar lookup, highlighted results, surrounding messages and saved media. Add usage details, channel preferences, companion settings, vocabulary and speaking practice.
+- Add native file pickers, verified exports, encrypted backups, recovery into a separate space, tray controls and verified update checks. The mobile web interface stays available. See [Windows validation](windows-winui/RESULTS.md) for test scope.
+
+- Open Daily management on a dashboard with model usage, charges and connection status. Keep the sidebar when browsing memory, profile and backups. Preserve unsaved profile edits between views and coalesce concurrent reads. RC.35 remains the archived final WebView2 build.
 - Merge the two server routes, keep the active robot border visible on hover and split news preferences into twelve sections. Additional public search topics require separate opt-in.
 
 - Plan research and reminders in private chat. Preview public terms, confirm on either linked channel, track new developments or schedule sourced briefings. Optional provider search requires explicit consent. Existing direct reminders continue to work.

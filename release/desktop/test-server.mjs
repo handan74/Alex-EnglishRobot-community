@@ -4,7 +4,7 @@ import {mkdtempSync,readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {execFileSync} from "node:child_process";
-const version="0.6.3-rc.35",prior="0.6.3-rc.26";
+const version="1.0.0",prior="0.6.3-rc.26";
 const bundle="alex-community-"+version+".zip";
 const temp=mkdtempSync(resolve("dist/desktop-build/server-test-"));
 const root=join(temp,"alex-community");
@@ -38,7 +38,7 @@ globalThis.fetch=async (url,opts)=>{
   }
   assert.equal(opts.headers.Authorization,personal&&url.startsWith("https://api.github.com/")?"Bearer test-server":undefined);
   if(!process.argv.includes("--paired"))return new Response(null,{status:503});
-  if(url.includes("?per_page="))return Response.json([{tag_name:"v"+version,prerelease:true,assets:["alex-update.json",bundle].map((name,i)=>({name,id:i+10,state:"uploaded"}))}]);
+  if(url.includes("?per_page="))return Response.json([{tag_name:"v"+version,prerelease:version.includes("-rc."),assets:["alex-update.json",bundle].map((name,i)=>({name,id:i+10,state:"uploaded"}))}]);
   if(url.endsWith("/assets/10"))return Response.redirect("https://release-assets.githubusercontent.com/alex-update.json");
   if(url.endsWith("/assets/11"))return Response.redirect("https://release-assets.githubusercontent.com/"+bundle);
   if(url.endsWith("alex-update.json"))return new Response(manifest);

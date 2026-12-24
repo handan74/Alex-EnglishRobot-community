@@ -360,7 +360,7 @@ public sealed partial class Desktop : Form {
             await WaitFor(core,"(()=>{let w=window.open('about:blank','_blank');return !!w && typeof w.location.replace==='function' && w.document.body && w.closed===false})()","authorization handoff");
             using(Stream data=System.Reflection.Assembly.GetEntryAssembly().GetManifestResourceStream("server.zip"))
             using(var hash=System.Security.Cryptography.SHA256.Create()){
-                if(BitConverter.ToString(hash.ComputeHash(data)).Replace("-","")!="EEE2519A3FF4BB23F02328F4B9E85AF498A023125A0DB7CBA3FA1E3A7BEA0533")throw new InvalidDataException("Server export");
+                if(BitConverter.ToString(hash.ComputeHash(data)).Replace("-","")!="D2599EC5BB355A6616C0E407B9BD91C69E9AACC9C36771825FB79C178C0D379F")throw new InvalidDataException("Server export");
             }
             using(var file=File.Create(Path.Combine(root,"first.png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
             await core.ExecuteScriptAsync("document.getElementById('wechat').click()");

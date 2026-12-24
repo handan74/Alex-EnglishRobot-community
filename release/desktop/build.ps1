@@ -7,6 +7,7 @@ $project=(Resolve-Path "$PSScriptRoot\../..").Path
 Set-Location -LiteralPath $project
 $cache=Join-Path $project 'dist/desktop-build'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
+throw 'WebView2 build retired. Use windows-native/verify.ps1 and windows-winui/package.ps1. See release/desktop/README.md.'
 $version='0.6.3-rc.35'
 $source=Join-Path $project "dist/alex-community-$version.zip"
 $target=Join-Path $project "dist/Alex-Community-$version-win-x64.exe"
@@ -24,7 +25,7 @@ function Assert-SignedBinary($file,$company){
   if($signed.Status -ne 'Valid' -or $signed.SignerCertificate.Subject -notmatch $company){throw "Unexpected signature: $file"}
 }
 function Assert-NativeSuccess { if($LASTEXITCODE -ne 0){throw "Tool exit code $LASTEXITCODE"} }
-Assert-PackageHash $source 'eee2519a3ff4bb23f02328f4b9e85af498a023125a0db7cba3fa1e3a7bea0533'
+Assert-PackageHash $source 'd2599ec5bb355a6616c0e407b9bd91c69e9aacc9c36771825fb79c178c0d379f'
 $node=Get-DesktopInput node.zip 'https://nodejs.org/dist/v24.15.0/node-v24.15.0-win-x64.zip' 'cc5149eabd53779ce1e7bdc5401643622d0c7e6800ade18928a767e940bb0e62'
 $sdk=Get-DesktopInput webview.zip 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg' 'EF128016DD1E51C59178C827ED5B8AA3322C57AFA8675D930F8109505542AD74'
 $installer=Join-Path $cache 'webview-install.exe'

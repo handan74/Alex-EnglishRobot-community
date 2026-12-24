@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <Platform>x64</Platform>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WindowsAppSDKDeploymentManagerInitialize>false</WindowsAppSDKDeploymentManagerInitialize>
+    <SelfContained>false</SelfContained>
+    <AppHostRelativeDotNet>runtime</AppHostRelativeDotNet>
+    <Nullable>enable</Nullable>
+    <Edition Condition="'$(Edition)' == ''">Community</Edition>
+    <AssemblyName>Alex-$(Edition)-WinUI-Probe</AssemblyName>
+    <RootNamespace>Alex.Native</RootNamespace>
+    <ApplicationManifest>../windows-native/probe.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('$(IconFile)')">$(IconFile)</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <DefineConstants Condition="'$(Edition)' == 'Personal'">$(DefineConstants);PERSONAL</DefineConstants>
+    <DebugType>none</DebugType>
+    <NuGetAudit>false</NuGetAudit>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3719.77" ExcludeAssets="runtime;native;build;buildTransitive;contentFiles" />
+    <Compile Include="../windows-native/HostClient.cs" Link="HostClient.cs"/>
+    <Compile Include="../windows-native/IdleSample.cs" Link="IdleSample.cs"/>
+    <Compile Include="../windows-native/Workspace.cs" Link="Workspace.cs"/>
+  </ItemGroup>
+  <Target Name="CheckEdition" BeforeTargets="PrepareForBuild" Condition="'$(Edition)' != 'Community' And '$(Edition)' != 'Personal'">
+    <Error Text="Unexpected edition"/>
+  </Target>
+  <Target Name="PublishProbeResources" AfterTargets="Publish">
+    <Copy SourceFiles="$(TargetDir)Shell.xbf;$(TargetDir)App.xbf;$(TargetDir)$(AssemblyName).pri" DestinationFolder="$(PublishDir)"/>
+  </Target>
+</Project>

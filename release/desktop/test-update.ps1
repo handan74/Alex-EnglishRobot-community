@@ -1,7 +1,7 @@
 # Offline. The actual signed EXE is validated but never run with a user's profile.
 $ErrorActionPreference='Stop'
 $src=$PSScriptRoot
-$version='0.6.3-rc.35'
+$version='1.0.0'
 $dist=(Resolve-Path "$src\../../dist").Path
 $binary=(Resolve-Path "$dist/Alex-Community-$version-win-x64.exe").Path
 $manifest=(Resolve-Path "$dist/updates/v$version/alex-update.json").Path

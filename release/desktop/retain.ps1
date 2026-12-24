@@ -8,7 +8,7 @@ $pattern='^Alex-(Personal|Community)-(\d+\.\d+\.\d+)(?:-rc\.(\d+))?-win-x64\.exe
 if($new.Name -notmatch $pattern -or $new.LinkType){throw 'Unrecognized desktop artifact'}
 $edition=$Matches[1]
 $folders=@($dist)+@(Get-ChildItem -LiteralPath $dist.FullName -Directory | Where-Object {
-  !$_.LinkType -and $_.Name -match '^local-test-rc\d+$'
+  !$_.LinkType -and $_.Name -match '^local-test-(?:rc\d+|v\d+\.\d+\.\d+)$'
 })
 if($new.DirectoryName -notin $folders.FullName){throw 'Unexpected desktop location'}
 $items=foreach($folder in $folders){

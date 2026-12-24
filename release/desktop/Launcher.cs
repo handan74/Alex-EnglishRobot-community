@@ -14,9 +14,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Alex Community")]
 [assembly: AssemblyProduct("Alex Community")]
 [assembly: AssemblyCompany("Alex contributors")]
-[assembly: AssemblyVersion("0.6.3.35")]
-[assembly: AssemblyFileVersion("0.6.3.35")]
-[assembly: AssemblyInformationalVersion("0.6.3-rc.35+desktop.12")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyInformationalVersion("1.0.0+desktop.13")]
 internal static class Launcher {
     internal static string Root;
     internal static bool Testing;

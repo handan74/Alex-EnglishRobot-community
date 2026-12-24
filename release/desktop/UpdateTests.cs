@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 [assembly:System.Reflection.AssemblyInformationalVersion("0.6.3-rc.26")]
 sealed class UpdateTests : HttpMessageHandler {
-    const string version="0.6.3-rc.35";
+    const string version="1.0.0";
     string envelope,binary,mode;
     int downloads,parts;
     static void Require(bool ok,string what){if(!ok)throw new Exception(what);}
@@ -42,7 +42,7 @@ sealed class UpdateTests : HttpMessageHandler {
         if(uri.AbsoluteUri=="https://api.github.com/repos/handan74/Alex-EnglishRobot-community/releases?per_page=50"){
             if(mode=="missing")reply.StatusCode=HttpStatusCode.NotFound;
             if(mode=="limit")reply.StatusCode=(HttpStatusCode)429;
-            reply.Content=new StringContent(mode=="empty"?"[]":"["+Entry(version,true)+"]");
+            reply.Content=new StringContent(mode=="empty"?"[]":"["+Entry(version,false)+"]");
         }else if(uri.AbsoluteUri==(UpdateCore.Personal?"https://api.github.com/repos/"+UpdateCore.Repo+"/releases/assets/42":prefix+UpdateCore.Metadata)){
             reply.Content=new StringContent(mode=="bad"?envelope.Replace("signature","invalid"):envelope);
         }else if(uri.AbsoluteUri==(UpdateCore.Personal?"https://api.github.com/repos/"+UpdateCore.Repo+"/releases/assets/43":prefix+Path.GetFileName(binary))){
@@ -82,9 +82,9 @@ sealed class UpdateTests : HttpMessageHandler {
         Require(UpdateClient.Select(list,"0.6.2")=="0.6.3","stable");
         Require(UpdateClient.Select(list,"0.6.3-rc.26")=="0.7.0-rc.1","test");
         Require(UpdateClient.Select(list,"0.6.3")==null,"no downgrade");
-        Require(UpdateClient.Select("["+Entry(version,true)+"]",version)==null,"same");
-        Require(UpdateCore.Newer(version,"0.6.3")&&!UpdateCore.Newer(version,"0.6.3-rc.7"),"rank");
-        Require(UpdateCore.Rank("0.6.3-rc.35/other")==null,"unsafe tag");
+        Require(UpdateClient.Select("["+Entry(version,false)+"]",version)==null,"same");
+        Require(UpdateCore.Newer("0.6.3-rc.39",version)&&!UpdateCore.Newer(version,"0.6.3")&&!UpdateCore.Newer(version,"0.6.3-rc.7"),"rank");
+        Require(UpdateCore.Rank("1.0.0/other")==null,"unsafe tag");
         Reject<UpdateClient.Notice>(()=>UpdateClient.Select("["+Entry(version).Replace("-x64.exe","-arm64.exe")+"]",UpdateCore.Current));
         Console.WriteLine("PASS release selection, stable/RC, architecture and no downgrade");
         using(var client=new UpdateClient(this)){
